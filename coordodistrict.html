@@ -5162,7 +5162,14 @@ ${innerHtml}
       // établissements par lieu/poule : quand elle existe, elle prime sur le
       // roster complet "engagé sur la saison" (plus large) et sur la
       // détection depuis le texte du calendrier (moins fiable).
-      const orgInfo = interdistrictInfoForCalActivite(actKey);
+      // Exception : en Futsal/Futsal féminin, les poules et lieux d'accueil
+      // tournent à chaque journée (contrairement aux autres activités où le
+      // lieu reste fixe toute la saison) — la répartition "saison" de
+      // l'Organisation District Villeurbanne n'est donc pas fiable au jour
+      // le jour et on l'ignore complètement : seul le texte du calendrier de
+      // cette journée fait foi (MAJUSCULES = lieu d'accueil).
+      const isFutsalAct = /^futsal/.test(calActNormalize(actKey));
+      const orgInfo = isFutsalAct ? { etabs: [], lieuByEtabId: new Map() } : interdistrictInfoForCalActivite(actKey);
       const suggestedEtabs = orgInfo.etabs.length ? orgInfo.etabs : candidateEtabsForCalActivite(actKey);
       const suggestedIds = new Set(suggestedEtabs.map(e=>e.id));
       // orgInfo.etabs inclut aussi bien les établissements du district que
