@@ -5038,6 +5038,16 @@ ${innerHtml}
   // Reste une aide à la saisie : l'utilisateur garde la main pour
   // renommer/ajouter un lieu si la détection automatique se trompe.
   const CAL_CATEGORY_TOKEN_RE = /^(j\d+|bf|bg|mf|mg|ss|benjamin(e)?s?|minime(e)?s?|cadet(te)?s?|junior(e)?s?|senior(e)?s?|f[ée]minin(e)?s?|masculin(e)?s?|\d+)$/i;
+  // Certains établissements ont été renommés depuis dans l'annuaire, mais le
+  // calendrier (saisi par le district, hors de notre contrôle) continue de
+  // citer l'ancien nom — à compléter au fil des cas rencontrés.
+  const CALENDRIER_ETAB_RENOMMES = {
+    "tonkin": "Collège du cinéma Bertrand Tavernier"
+  };
+  function resolveCalEtabAlias(raw){
+    const key = calActNormalize(raw);
+    return CALENDRIER_ETAB_RENOMMES[key] || raw;
+  }
   function parseLieuxCandidates(cellText){
     const lines = (cellText||"").split(/\n/).map(l=>l.trim()).filter(Boolean);
     const venueLines = lines.length > 1 ? lines.slice(1) : [];
@@ -5049,7 +5059,30 @@ ${innerHtml}
     });
     const isAllCaps = (t)=> /[A-Za-zÀ-ÿ]/.test(t) && t === t.toUpperCase();
     const capsOnly = tokens.filter(isAllCaps);
-    return [...new Set(capsOnly.length ? capsOnly : tokens)];
+    return [...new Set((capsOnly.length ? capsOnly : tokens).map(resolveCalEtabAlias))];
+  }
+  // Un même lieu peut apparaître sous deux formes différentes selon la
+  // source (ex. abréviation notée dans le calendrier "Morice Leroux" vs nom
+  // complet de l'établissement "Gratte Ciel Morice Leroux" déjà enregistré
+  // pour une autre journée) : sans regroupement, elles formeraient à tort
+  // deux blocs "lieu" distincts pour le même endroit. On regroupe donc tout
+  // nom dont la forme normalisée est incluse dans une autre (ou identique)
+  // sous un même nom canonique (le plus long/complet des deux).
+  function makeLieuCanon(rawList){
+    const clusters = [];
+    const keyOf = (s)=> calActNormalize(s);
+    const findCluster = (key)=> key ? clusters.find(c=> c.key===key || c.key.includes(key) || key.includes(c.key)) : null;
+    (rawList||[]).forEach(raw=>{
+      const key = keyOf(raw);
+      if(!key) return;
+      const cluster = findCluster(key);
+      if(!cluster) clusters.push({ key, label: raw });
+      else if(raw.length > cluster.label.length){ cluster.label = raw; cluster.key = key; }
+    });
+    return (raw)=>{
+      const cluster = findCluster(keyOf(raw));
+      return cluster ? cluster.label : raw;
+    };
   }
   // Pour les sports collectifs (Futsal, Basket, Hand, Volley, Rugby,
   // Football), Activités > Effectifs prévisionnels (compétition) détaille,
@@ -5318,10 +5351,16 @@ ${innerHtml}
       // Lieux détectés dans le texte de la cellule du calendrier de cette
       // journée (toujours consultés, quelle que soit l'activité — voir
       // parseLieuxCandidates : MAJUSCULES = lieu d'accueil en Futsal, nom
-      // noté tel quel pour les autres activités).
-      const cellLieux = parseLieuxCandidates(a.cellText);
+      // noté tel quel pour les autres activités), canonisés avec les lieux
+      // déjà enregistrés et ceux ajoutés à la main pour éviter qu'un même
+      // lieu sous deux formes (abréviation/nom complet) crée deux blocs.
+      const rawExtraLieux = ejExtraLieux[ejExtraLieuKey(dateKey,actKey)] || [];
+      const rawCellLieux = parseLieuxCandidates(a.cellText);
+      const rawSavedLieux = Object.values(saved).map(e=> e && e.lieu).filter(Boolean);
+      const lieuCanon = makeLieuCanon([...rawCellLieux, ...rawSavedLieux, ...rawExtraLieux]);
+      const cellLieux = [...new Set(rawCellLieux.map(lieuCanon))];
       const lieuFor = (k)=>{
-        if(saved[k] && saved[k].lieu) return saved[k].lieu;
+        if(saved[k] && saved[k].lieu) return lieuCanon(saved[k].lieu);
         // Un seul lieu détecté sur la cellule : pas d'ambiguïté possible,
         // inutile de forcer un glisser-déposer pour un cas à sens unique.
         return cellLieux.length === 1 ? cellLieux[0] : "";
@@ -5332,7 +5371,7 @@ ${innerHtml}
       // ("+ Lieu") sont tous proposés comme blocs de dépôt.
       const usedLieux = new Set(cellLieux);
       rowKeys.forEach(k=>{ const l = lieuFor(k); if(l) usedLieux.add(l); });
-      (ejExtraLieux[ejExtraLieuKey(dateKey,actKey)]||[]).forEach(l=> usedLieux.add(l));
+      rawExtraLieux.forEach(l=> usedLieux.add(lieuCanon(l)));
       const lieuxOptions = [...usedLieux].sort((x,y)=>x.localeCompare(y,"fr",{sensitivity:"base"}));
       // Dès qu'un lieu est connu (même un seul), on le met en avant avec le
       // même bandeau coloré que plusieurs lieux — seule la possibilité de
