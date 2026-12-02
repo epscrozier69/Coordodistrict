@@ -42,6 +42,11 @@
     background:rgba(255,255,255,.18); padding:4px 14px; border-radius:20px;
     font-size:.9rem; font-weight:600;
   }
+  .sync-daynum-badge{
+    position:absolute; top:12px; right:20px;
+    background:rgba(255,255,255,.12); color:rgba(255,255,255,.9);
+    padding:3px 10px; border-radius:14px; font-size:.75rem; font-weight:600;
+  }
   nav.tabs{
     display:flex; gap:8px; margin-top:8px; justify-content:center;
     flex-wrap:wrap;
@@ -418,6 +423,7 @@
 
   @media (max-width:720px){
     .topbar-inner h1{ font-size:1.15rem; }
+    .sync-daynum-badge{ position:static; display:block; width:fit-content; margin:4px auto 0; }
     nav.tabs{ gap:6px; }
     .tab-btn{ padding:7px 11px; font-size:.78rem; }
     .panel-header h2{ font-size:1.05rem; }
@@ -434,6 +440,7 @@
     <h1>District de Villeurbanne</h1>
     <span class="year-badge">2026-2027</span>
   </div>
+  <span class="hint sync-daynum-badge" id="sync-daynum-info" title="Numéro de la synchronisation du jour"></span>
   <nav class="tabs">
     <button class="tab-btn active" data-tab="profs">Annuaire</button>
     <button class="tab-btn" data-tab="activites">Activités</button>
@@ -467,7 +474,6 @@
       <div class="profs-meta-right">
         <p class="hint" id="last-modified-info" style="margin:0;"></p>
         <p class="hint" id="sync-status-info" style="margin:0;"></p>
-        <p class="hint" id="sync-daynum-info" style="margin:0;"></p>
       </div>
     </div>
     <div id="profs-container"></div>
