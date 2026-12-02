@@ -5051,6 +5051,52 @@ ${innerHtml}
     const capsOnly = tokens.filter(isAllCaps);
     return [...new Set(capsOnly.length ? capsOnly : tokens)];
   }
+  // Pour les sports collectifs (Futsal, Basket, Hand, Volley, Rugby,
+  // Football), Activités > Effectifs prévisionnels (compétition) détaille,
+  // par établissement, l'effectif ET le nombre d'équipes par catégorie
+  // (BF/BG/MF/MG). La ligne de catégorie(s) du calendrier (toujours la 1re
+  // ligne de la cellule, ex. "J1 BG MF" ou "J1 Minimes filles") permet de
+  // croiser les deux : seuls les établissements ayant un effectif renseigné
+  // dans la/les catégorie(s) jouées CE jour-là sont réellement concernés,
+  // pas tout le roster engagé sur la saison dans l'activité.
+  function parseCalCategoryCodes(cellText){
+    const lines = (cellText||"").split(/\n/).map(l=>l.trim()).filter(Boolean);
+    if(!lines.length) return [];
+    const tokens = lines[0].toLowerCase().split(/[\s\/,]+/).map(t=>t.trim()).filter(Boolean);
+    const codes = new Set();
+    let ageLetter = "";
+    const genderLetters = [];
+    tokens.forEach(t=>{
+      if(/^(bf|bg|mf|mg)$/.test(t)){ codes.add(t.toUpperCase()); return; }
+      if(/^benjamin(e)?s?$/.test(t)){ ageLetter = "B"; return; }
+      if(/^minime(e)?s?$/.test(t)){ ageLetter = "M"; return; }
+      if(/^(f[ée]minin(e)?s?|filles?)$/.test(t)){ genderLetters.push("F"); return; }
+      if(/^(masculin(e)?s?|gar[çc]ons?)$/.test(t)){ genderLetters.push("G"); return; }
+    });
+    if(ageLetter) genderLetters.forEach(g=> codes.add(ageLetter+g));
+    return [...codes].filter(c=> EFFECTIF_CATEGORIES.includes(c));
+  }
+  // Établissements (du district, et lignes manuelles ajoutées dans
+  // Effectifs prévisionnels) réellement engagés dans la/les catégorie(s)
+  // jouées ce jour-là, pour une activité calendrier donnée. Renvoie null si
+  // aucune catégorie n'a pu être identifiée sur la cellule — l'appelant se
+  // rabat alors sur le roster complet (on ne sait pas filtrer).
+  function etabsConcernesParCategorie(headerText, catCodes){
+    if(!catCodes || !catCodes.length) return null;
+    const keys = CALENDRIER_ACTIVITE_ALIASES[calActNormalize(headerText)] || [headerText];
+    const result = new Map();
+    const concerned = (entry)=> !!entry && !!entry.categories
+      && catCodes.some(c=> Number(entry.categories[c] && entry.categories[c].effectif) > 0);
+    keys.forEach(key=>{
+      competitionEtabsAny(key).forEach(etab=>{
+        if(concerned(getEffectifEntry(key, etab.id, false))) result.set(etab.id, etab);
+      });
+      getManualEffectifRows(key).forEach(m=>{
+        if(concerned(getEffectifEntry(key, m.id, false))) result.set(m.id, { id: m.id, nom: m.etabNom });
+      });
+    });
+    return [...result.values()];
+  }
   // Une ligne du calendrier compte comme "journée de compétition" si au
   // moins une colonne (hors date) contient du texte qui n'est pas juste
   // "Vacances"/"Férié" — ces libellés couvrent souvent toute la ligne.
@@ -5208,7 +5254,19 @@ ${innerHtml}
       // cette journée fait foi (MAJUSCULES = lieu d'accueil).
       const isFutsalAct = /^futsal/.test(calActNormalize(actKey));
       const orgInfo = isFutsalAct ? { etabs: [], lieuByEtabId: new Map() } : interdistrictInfoForCalActivite(actKey);
-      const suggestedEtabs = orgInfo.etabs.length ? orgInfo.etabs : candidateEtabsForCalActivite(actKey);
+      let suggestedEtabs = orgInfo.etabs.length ? orgInfo.etabs : candidateEtabsForCalActivite(actKey);
+      // Croisement avec Activités > Effectifs prévisionnels (compétition) :
+      // la ligne de catégorie(s) du calendrier (ex. "J1 MG", "Minimes
+      // filles") restreint la proposition aux seuls établissements ayant un
+      // effectif renseigné dans cette/ces catégorie(s) ce jour-là — sinon
+      // tout le roster "engagé sur la saison" remonterait, même les
+      // établissements qui ne jouent pas cette catégorie précise.
+      const catEtabs = etabsConcernesParCategorie(actKey, parseCalCategoryCodes(a.cellText));
+      if(catEtabs){
+        const catIds = new Set(catEtabs.map(e=>e.id));
+        suggestedEtabs = suggestedEtabs.filter(e=> catIds.has(e.id));
+        catEtabs.forEach(e=>{ if(!suggestedEtabs.some(x=>x.id===e.id)) suggestedEtabs.push(e); });
+      }
       const suggestedIds = new Set(suggestedEtabs.map(e=>e.id));
       // orgInfo.etabs inclut aussi bien les établissements du district que
       // les établissements "hors district" (Organisation District
