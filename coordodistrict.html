@@ -5254,19 +5254,19 @@ ${innerHtml}
       const color = `var(--${PALETTE[i % PALETTE.length]})`;
       const actKey = a.header;
       const saved = (state.effectifsJournee[dateKey] && state.effectifsJournee[dateKey][actKey]) || {};
-      // L'onglet Activités > Organisation District Villeurbanne tient déjà,
-      // pour chaque activité en compétition, la répartition réelle des
-      // établissements par lieu/poule : quand elle existe, elle prime sur le
-      // roster complet "engagé sur la saison" (plus large) et sur la
-      // détection depuis le texte du calendrier (moins fiable).
-      // Exception : en Futsal/Futsal féminin, les poules et lieux d'accueil
-      // tournent à chaque journée (contrairement aux autres activités où le
-      // lieu reste fixe toute la saison) — la répartition "saison" de
-      // l'Organisation District Villeurbanne n'est donc pas fiable au jour
-      // le jour et on l'ignore complètement : seul le texte du calendrier de
-      // cette journée fait foi (MAJUSCULES = lieu d'accueil).
-      const isFutsalAct = /^futsal/.test(calActNormalize(actKey));
-      const orgInfo = isFutsalAct ? { etabs: [], lieuByEtabId: new Map() } : interdistrictInfoForCalActivite(actKey);
+      // L'onglet Activités > Organisation District Villeurbanne sert ici de
+      // ROSTER DE SECOURS (qui joue cette activité sur la saison) quand
+      // Effectifs prévisionnels n'a pas encore de donnée par catégorie pour
+      // filtrer plus précisément (voir plus bas). Le LIEU d'accueil, lui,
+      // vient toujours du texte brut de la cellule du calendrier de CETTE
+      // journée précise — jamais de la répartition "saison" d'Organisation
+      // District Villeurbanne, qui ne reflète pas forcément qui reçoit ce
+      // jour-là (poules/lieux qui tournent d'une journée à l'autre) : en
+      // Futsal, les noms tout en MAJUSCULES désignent le lieu d'accueil ;
+      // pour les autres activités, le(s) nom(s) de lieu notés sur la cellule
+      // (en général un seul gymnase) font foi tels quels (voir
+      // parseLieuxCandidates).
+      const orgInfo = interdistrictInfoForCalActivite(actKey);
       let suggestedEtabs = orgInfo.etabs.length ? orgInfo.etabs : candidateEtabsForCalActivite(actKey);
       // Croisement avec Activités > Effectifs prévisionnels (compétition) :
       // la ligne de catégorie(s) du calendrier (ex. "J1 MG", "Minimes
@@ -5315,16 +5315,23 @@ ${innerHtml}
         if(orgNameById.has(k)) return orgNameById.get(k);
         return (saved[k] && saved[k].etabNom) || k;
       };
-      const lieuFor = (k)=> (saved[k] && saved[k].lieu) || orgInfo.lieuByEtabId.get(k) || "";
+      // Lieux détectés dans le texte de la cellule du calendrier de cette
+      // journée (toujours consultés, quelle que soit l'activité — voir
+      // parseLieuxCandidates : MAJUSCULES = lieu d'accueil en Futsal, nom
+      // noté tel quel pour les autres activités).
+      const cellLieux = parseLieuxCandidates(a.cellText);
+      const lieuFor = (k)=>{
+        if(saved[k] && saved[k].lieu) return saved[k].lieu;
+        // Un seul lieu détecté sur la cellule : pas d'ambiguïté possible,
+        // inutile de forcer un glisser-déposer pour un cas à sens unique.
+        return cellLieux.length === 1 ? cellLieux[0] : "";
+      };
       // Une même activité peut se jouer ce jour-là sur plusieurs sites (ex:
-      // deux poules, chacune dans un gymnase différent). Les lieux déjà
-      // choisis (saisie ou Organisation District Villeurbanne), ceux
-      // détectés dans le texte du calendrier (seulement si Organisation
-      // District Villeurbanne n'a rien à proposer), et ceux ajoutés à la
-      // main ("+ Lieu") sont tous proposés comme blocs de dépôt.
-      const usedLieux = new Set();
+      // deux poules, chacune dans un gymnase différent). Les lieux de la
+      // cellule, ceux déjà choisis/glissés, et ceux ajoutés à la main
+      // ("+ Lieu") sont tous proposés comme blocs de dépôt.
+      const usedLieux = new Set(cellLieux);
       rowKeys.forEach(k=>{ const l = lieuFor(k); if(l) usedLieux.add(l); });
-      if(!orgInfo.etabs.length) parseLieuxCandidates(a.cellText).forEach(l=> usedLieux.add(l));
       (ejExtraLieux[ejExtraLieuKey(dateKey,actKey)]||[]).forEach(l=> usedLieux.add(l));
       const lieuxOptions = [...usedLieux].sort((x,y)=>x.localeCompare(y,"fr",{sensitivity:"base"}));
       // Dès qu'un lieu est connu (même un seul), on le met en avant avec le
