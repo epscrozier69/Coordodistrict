@@ -5084,6 +5084,19 @@ ${innerHtml}
   function etabsConcernesParCategorie(headerText, catCodes){
     if(!catCodes || !catCodes.length) return null;
     const keys = CALENDRIER_ACTIVITE_ALIASES[calActNormalize(headerText)] || [headerText];
+    // Si Effectifs prévisionnels n'a encore aucune donnée saisie (aucune
+    // catégorie remplie pour cette activité, quel que soit l'établissement),
+    // on ne peut pas s'en servir pour filtrer : mieux vaut laisser la liste
+    // habituelle (Organisation District Villeurbanne ou roster complet)
+    // intacte que la vider par erreur simplement parce que ce tableau n'a
+    // pas encore été rempli pour cette activité.
+    const hasAnyCategoryData = keys.some(key=>{
+      const entries = state.activiteEffectifs[key];
+      if(!entries) return false;
+      return Object.values(entries).some(e=> e && e.categories
+        && Object.values(e.categories).some(c=> Number(c && c.effectif) > 0));
+    });
+    if(!hasAnyCategoryData) return null;
     const result = new Map();
     const concerned = (entry)=> !!entry && !!entry.categories
       && catCodes.some(c=> Number(entry.categories[c] && entry.categories[c].effectif) > 0);
