@@ -5649,6 +5649,7 @@ ${innerHtml}
   } else {
   fetchRemoteState().then(remote=>{
     if(!remote) return;
+    setSyncDayNumFromSuccess();
     const localTime = state.lastModified ? new Date(state.lastModified).getTime() : 0;
     const remoteTime = remote.lastModified ? new Date(remote.lastModified).getTime() : 0;
     if(remoteTime >= localTime){
@@ -5676,6 +5677,7 @@ ${innerHtml}
     setInterval(()=>{
       fetchRemoteState().then(remote=>{
         if(!remote) return;
+        setSyncDayNumFromSuccess();
         const localTime = state.lastModified ? new Date(state.lastModified).getTime() : 0;
         const remoteTime = remote.lastModified ? new Date(remote.lastModified).getTime() : 0;
         if(remoteTime > localTime){
