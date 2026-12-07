@@ -1,4 +1,4 @@
-const CACHE_VERSION = "coordodistrict-v1";
+const CACHE_VERSION = "coordodistrict-v2";
 const PRECACHE_URLS = [
   "./coordodistrict.html",
   "./manifest.webmanifest",
@@ -45,14 +45,20 @@ self.addEventListener("fetch", (event) => {
           caches.open(CACHE_VERSION).then((cache) => cache.put(req, res.clone()));
           return res;
         })
-        .catch(() => caches.match("./coordodistrict.html"))
+        .catch(() =>
+          caches.open(CACHE_VERSION).then((cache) =>
+            cache.match(req, { ignoreVary: true, ignoreSearch: true }).then(
+              (cached) => cached || cache.match("./coordodistrict.html", { ignoreVary: true })
+            )
+          )
+        )
     );
     return;
   }
 
   event.respondWith(
     caches.open(CACHE_VERSION).then((cache) =>
-      cache.match(req).then((cached) => {
+      cache.match(req, { ignoreVary: true }).then((cached) => {
         const network = fetch(req)
           .then((res) => {
             if (res && res.ok) cache.put(req, res.clone());
