@@ -4999,7 +4999,7 @@ ${innerHtml}
   }
   const CALENDRIER_ACTIVITE_ALIASES = {
     "basket ball":["Basket"], "basket":["Basket"],
-    "futsal":["Futsal"],
+    "futsal":["Futsal","Futsal féminin"],
     "hand":["Handball"], "handball":["Handball"],
     "volley ball":["Volley"], "volley":["Volley"],
     "badminton":["Badminton"],
@@ -5164,14 +5164,26 @@ ${innerHtml}
     });
     if(!hasAnyCategoryData) return null;
     const result = new Map();
-    const concerned = (entry)=> !!entry && !!entry.categories
-      && catCodes.some(c=> Number(entry.categories[c] && entry.categories[c].effectif) > 0);
+    // Futsal et Futsal féminin partagent la même colonne calendrier (« FUTSAL »)
+    // mais désignent deux compétitions différentes selon le sexe de la
+    // catégorie jouée ce jour-là : BG/MG (garçons) -> Futsal, BF/MF (filles) ->
+    // Futsal féminin. Sans ce filtre par sexe, chaque activité se proposait
+    // aussi les établissements de l'autre, en double de ceux déjà saisis.
+    const codesForKey = (key)=>{
+      if(key === "Futsal") return catCodes.filter(c=> c === "BG" || c === "MG");
+      if(key === "Futsal féminin") return catCodes.filter(c=> c === "BF" || c === "MF");
+      return catCodes;
+    };
+    const concerned = (entry, codes)=> !!entry && !!entry.categories
+      && codes.some(c=> Number(entry.categories[c] && entry.categories[c].effectif) > 0);
     keys.forEach(key=>{
+      const codes = codesForKey(key);
+      if(!codes.length) return;
       competitionEtabsAny(key).forEach(etab=>{
-        if(concerned(getEffectifEntry(key, etab.id, false))) result.set(etab.id, etab);
+        if(concerned(getEffectifEntry(key, etab.id, false), codes)) result.set(etab.id, etab);
       });
       getManualEffectifRows(key).forEach(m=>{
-        if(concerned(getEffectifEntry(key, m.id, false))) result.set(m.id, { id: m.id, nom: m.etabNom });
+        if(concerned(getEffectifEntry(key, m.id, false), codes)) result.set(m.id, { id: m.id, nom: m.etabNom });
       });
     });
     return [...result.values()];
