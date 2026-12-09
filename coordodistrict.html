@@ -1578,6 +1578,24 @@
         if(!state.activiteReferents[act]) state.activiteReferents[act] = remote.activiteReferents[act];
       });
     }
+    // Même risque que ci-dessus pour les effectifs saisis par journée de
+    // compétition (onglet Activités > Compétitions) : chaque journée/activité/
+    // établissement est fusionné de façon additive, sans jamais écraser une
+    // saisie déjà présente localement.
+    if(remote.effectifsJournee){
+      if(!state.effectifsJournee) state.effectifsJournee = {};
+      Object.keys(remote.effectifsJournee).forEach(dateKey=>{
+        if(!state.effectifsJournee[dateKey]) state.effectifsJournee[dateKey] = {};
+        Object.keys(remote.effectifsJournee[dateKey]).forEach(actKey=>{
+          if(!state.effectifsJournee[dateKey][actKey]) state.effectifsJournee[dateKey][actKey] = {};
+          Object.keys(remote.effectifsJournee[dateKey][actKey]).forEach(etabKey=>{
+            if(!state.effectifsJournee[dateKey][actKey][etabKey]){
+              state.effectifsJournee[dateKey][actKey][etabKey] = remote.effectifsJournee[dateKey][actKey][etabKey];
+            }
+          });
+        });
+      });
+    }
   }
   function pushRemoteState(){
     if(!SYNC_URL || NOSYNC) return;
