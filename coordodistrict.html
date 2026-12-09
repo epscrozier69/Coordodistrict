@@ -1351,6 +1351,7 @@
     if(!parsed.lieuxCarte) parsed.lieuxCarte = [];
     if(!parsed.effectifsJournee) parsed.effectifsJournee = {};
     cleanupBogusEffectifLieux(parsed.effectifsJournee, parsed.etablissements, parsed.interdistrict);
+    dedupeEffectifsJourneeDoublons(parsed.effectifsJournee);
     return parsed;
   }
   // Avant la correction du 26/11/2026, la ligne de catégorie d'une cellule du
@@ -1398,6 +1399,54 @@
           // district connu : résidu non réparable. On ne supprime que s'il
           // ne porte aucune vraie saisie.
           if(entry.effectif == null && !entry.photoUrl) delete byEtab[etabKey];
+        });
+      });
+    });
+  }
+  // Un même établissement peut se retrouver saisi deux fois pour une même
+  // journée/activité sous deux clés différentes (ajouté deux fois à la
+  // main, ou ajouté indépendamment sur deux appareils avant leur synchro :
+  // la fusion additive entre appareils ne peut pas le détecter elle-même,
+  // puisqu'elle ne compare que des identifiants, jamais des noms). On
+  // regroupe ici, après coup, toute paire d'entrées dont le nom normalisé
+  // est identique au sein d'une même journée/activité, en ne gardant
+  // qu'une seule ligne — en priorité une vraie clé d'établissement plutôt
+  // qu'une ligne "manuel:", puis celle qui porte le plus d'informations
+  // réelles — sans jamais perdre un effectif/une photo/un lieu déjà saisi
+  // sur l'une des lignes écartées.
+  function dedupeEffectifsJourneeDoublons(effectifsJournee){
+    Object.values(effectifsJournee || {}).forEach(byAct=>{
+      Object.values(byAct).forEach(byEtab=>{
+        const groups = new Map();
+        Object.keys(byEtab).forEach(k=>{
+          const norm = calActNormalize(byEtab[k].etabNom);
+          if(!norm) return;
+          if(!groups.has(norm)) groups.set(norm, []);
+          groups.get(norm).push(k);
+        });
+        groups.forEach(keys=>{
+          if(keys.length < 2) return;
+          const isManualKey = (k)=> k.startsWith("manuel:") || k.startsWith("manual:");
+          // Une vraie saisie visible (non exclue, effectif renseigné) prime
+          // toujours sur le simple fait d'être une clé d'établissement
+          // "propre" — sinon une ligne exclue et vide gagnerait à tort face
+          // à un doublon manuel qui, lui, porte le véritable effectif saisi.
+          const score = (k)=>{
+            const e = byEtab[k];
+            return (!e.excluded && e.effectif != null ? 100 : 0)
+              + (isManualKey(k) ? 0 : 5) + (e.excluded ? 0 : 10)
+              + (e.effectif != null ? 4 : 0) + (e.photoUrl ? 2 : 0) + (e.lieu ? 1 : 0);
+          };
+          const sorted = keys.slice().sort((a,b)=> score(b) - score(a));
+          const keep = byEtab[sorted[0]];
+          sorted.slice(1).forEach(k=>{
+            const dup = byEtab[k];
+            if(keep.effectif == null && dup.effectif != null) keep.effectif = dup.effectif;
+            if(!keep.photoUrl && dup.photoUrl){ keep.photoUrl = dup.photoUrl; keep.photoFileId = dup.photoFileId; }
+            if(!keep.lieu && dup.lieu) keep.lieu = dup.lieu;
+            if(dup.manuallyAdded) keep.manuallyAdded = true;
+            delete byEtab[k];
+          });
         });
       });
     });
@@ -1604,6 +1653,7 @@
           });
         });
       });
+      dedupeEffectifsJourneeDoublons(state.effectifsJournee);
     }
     // Même risque, pour toute AUTRE liste modifiable depuis plusieurs
     // appareils (cartes TCL, récompenses, AG, stock, Organisation District,
@@ -5670,7 +5720,13 @@ ${innerHtml}
         if(val === "__manuel__"){
           const nom = prompt("Nom de l'établissement :");
           if(nom && nom.trim()){
-            const key = "manuel:" + uid();
+            // Si un établissement de même nom existe déjà ce jour-là pour
+            // cette activité (même exclu), on réutilise sa ligne plutôt que
+            // d'en créer une nouvelle, pour ne jamais créer de doublon.
+            const norm = calActNormalize(nom.trim());
+            const existingByAct = (state.effectifsJournee[date] && state.effectifsJournee[date][act]) || {};
+            const existingKey = Object.keys(existingByAct).find(k=> calActNormalize(existingByAct[k].etabNom) === norm);
+            const key = existingKey || ("manuel:" + uid());
             const entry = getEffectifJourneeEntry(date, act, key, true);
             entry.etabNom = nom.trim();
             entry.excluded = false;
