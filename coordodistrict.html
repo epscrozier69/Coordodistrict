@@ -5158,9 +5158,15 @@ ${innerHtml}
     const key = calActNormalize(raw);
     return CALENDRIER_ETAB_RENOMMES[key] || raw;
   }
-  function parseLieuxCandidates(cellText){
+  function parseLieuxCandidates(cellText, headerText){
     const lines = (cellText||"").split(/\n/).map(l=>l.trim()).filter(Boolean);
-    const venueLines = lines.length > 1 ? lines.slice(1) : [];
+    // Une cellule à une seule ligne qui ne se contente pas de répéter le nom
+    // de l'activité (ex: "Cross DPT Parc de Parilly") décrit déjà l'évènement
+    // ET son lieu sur cette unique ligne : on la traite alors elle-même comme
+    // ligne de lieu, plutôt que de ne rien détecter.
+    const singleLineIsVenue = lines.length === 1 && headerText
+      && calActNormalize(lines[0]) !== calActNormalize(headerText);
+    const venueLines = lines.length > 1 ? lines.slice(1) : (singleLineIsVenue ? lines : []);
     const tokens = [];
     venueLines.forEach(line=>{
       line.split(/[\/,]/).map(t=>t.trim()).filter(Boolean).forEach(t=>{
@@ -5477,7 +5483,7 @@ ${innerHtml}
       // déjà enregistrés et ceux ajoutés à la main pour éviter qu'un même
       // lieu sous deux formes (abréviation/nom complet) crée deux blocs.
       const rawExtraLieux = ejExtraLieux[ejExtraLieuKey(dateKey,actKey)] || [];
-      const rawCellLieux = parseLieuxCandidates(a.cellText);
+      const rawCellLieux = parseLieuxCandidates(a.cellText, a.header);
       const rawSavedLieux = Object.values(saved).map(e=> e && e.lieu).filter(Boolean);
       const lieuCanon = makeLieuCanon([...rawCellLieux, ...rawSavedLieux, ...rawExtraLieux]);
       const cellLieux = [...new Set(rawCellLieux.map(lieuCanon))];
@@ -5786,7 +5792,7 @@ ${innerHtml}
           if(!parEtab[nom]) parEtab[nom] = { rows: [], total: 0, totalAway: 0 };
           let lieu = entry.lieu || "";
           if(!lieu){
-            const cellLieux = parseLieuxCandidates(getCellText(dateKey, actKey));
+            const cellLieux = parseLieuxCandidates(getCellText(dateKey, actKey), actKey);
             if(cellLieux.length === 1) lieu = cellLieux[0];
           }
           const away = !!lieu && !lieuMatchesEtabNom(lieu, nom);
