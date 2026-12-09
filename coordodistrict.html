@@ -94,6 +94,11 @@
   .effectif-second-badge{ display:inline-flex; align-items:center; gap:4px; font-size:.68rem; font-weight:600; color:var(--muted); background:#eef1fa; border-radius:10px; padding:2px 6px; margin-left:4px; }
   .effectif-second-badge .icon-btn{ width:16px; height:16px; font-size:.6rem; }
   .effectif-table select{ padding:3px 4px; border:1px solid var(--border); border-radius:5px; max-width:140px; }
+  .recap-table{ width:auto; min-width:0; }
+  .recap-table th, .recap-table td{ padding:4px 14px 4px 0; }
+  .recap-table th:last-child, .recap-table td:last-child{ padding-right:0; }
+  .recap-table th:nth-child(3), .recap-table td:nth-child(3),
+  .recap-table th:nth-child(4), .recap-table td:nth-child(4){ text-align:right; }
   .ej-etab-row{ display:flex; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid var(--border); flex-wrap:wrap; }
   .ej-etab-row:last-of-type{ border-bottom:none; }
   .ej-etab-nom{ flex:1 1 140px; font-weight:600; font-size:.85rem; }
@@ -5812,14 +5817,14 @@ ${innerHtml}
     container.innerHTML = `<div class="recap-etab-list">` + etabNoms.map((nom,i)=>{
       const color = `var(--${PALETTE[i % PALETTE.length]})`;
       const { rows, total, totalAway } = data[nom];
-      const rowsHtml = rows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.activite)}</td><td>${r.effectif}</td><td class="${r.away?"state-competition":"state-off"}">${r.away?"✓":"—"}</td></tr>`).join("");
+      const rowsHtml = rows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.activite)}</td><td>${r.effectif}</td><td>${r.away?r.effectif:""}</td></tr>`).join("");
       return `
         <div class="effectif-card">
           <div class="effectif-card-head" style="background:${color};">
             <h4>${escapeHtml(nom)}</h4>
             <span class="count">Total : ${total} — Déplacement : ${totalAway}</span>
           </div>
-          <table class="effectif-table">
+          <table class="effectif-table recap-table">
             <thead><tr><th>Date</th><th>Activité</th><th>Effectif</th><th>Déplacement</th></tr></thead>
             <tbody>${rowsHtml}</tbody>
           </table>
