@@ -583,7 +583,7 @@
         <div id="effectifs-journee-container"></div>
       </div>
       <div id="competitions-subtab-recap" class="comp-subtab-panel hidden">
-        <p class="hint">Total des effectifs saisis dans « Effectifs par journée », par établissement et par activité, toutes journées confondues.</p>
+        <p class="hint">Total des effectifs saisis dans « Effectifs par journée », par établissement et par activité, toutes journées confondues. La colonne « Déplacement » indique les élèves dont le lieu de compétition n'est pas leur établissement (besoin d'une carte de transport).</p>
         <div id="recap-effectifs-etab-container"></div>
       </div>
     </div>
@@ -5676,17 +5676,47 @@ ${innerHtml}
     const year = m[3].length === 2 ? "20"+m[3] : m[3];
     return year.padStart(4,"0") + month + day;
   }
+  // Un établissement est "à domicile" si le lieu de la rencontre correspond
+  // à son propre nom (comparaison normalisée, comme pour le regroupement des
+  // lieux ci-dessus) — ex. lieu "Iris" pour l'établissement "LES IRIS 13415".
+  function lieuMatchesEtabNom(lieu, etabNom){
+    if(!lieu || !etabNom) return false;
+    const a = calActNormalize(lieu), b = calActNormalize(etabNom);
+    if(!a || !b) return false;
+    return a === b || b.includes(a) || a.includes(b);
+  }
   function recapEffectifsData(){
-    const parEtab = {}; // nom établissement -> { rows:[{date,activite,effectif}], total }
+    const parEtab = {}; // nom établissement -> { rows:[{date,activite,effectif,away}], total, totalAway }
+    // Le lieu d'une entrée n'est pas toujours enregistré explicitement quand
+    // un seul lieu est détecté sur la cellule du calendrier ce jour-là (voir
+    // lieuFor dans renderEffectifsJourneeBody) : on reproduit ici le même
+    // repli pour ne pas sous-compter les déplacements de ces journées-là.
+    const cellTextCache = {};
+    const getCellText = (dateKey, actKey)=>{
+      if(!cellTextCache[dateKey]){
+        const m = new Map();
+        calendrierActivitesForDate(dateKey).forEach(a=> m.set(a.header, a.cellText));
+        cellTextCache[dateKey] = m;
+      }
+      return cellTextCache[dateKey].get(actKey) || "";
+    };
     Object.keys(state.effectifsJournee).forEach(dateKey=>{
       const byAct = state.effectifsJournee[dateKey];
       Object.keys(byAct).forEach(actKey=>{
         Object.values(byAct[actKey]).forEach(entry=>{
           if(entry.excluded || entry.effectif == null) return;
           const nom = entry.etabNom || "?";
-          if(!parEtab[nom]) parEtab[nom] = { rows: [], total: 0 };
-          parEtab[nom].rows.push({ date: dateKey, activite: actKey, effectif: Number(entry.effectif)||0 });
-          parEtab[nom].total += Number(entry.effectif) || 0;
+          if(!parEtab[nom]) parEtab[nom] = { rows: [], total: 0, totalAway: 0 };
+          let lieu = entry.lieu || "";
+          if(!lieu){
+            const cellLieux = parseLieuxCandidates(getCellText(dateKey, actKey));
+            if(cellLieux.length === 1) lieu = cellLieux[0];
+          }
+          const away = !!lieu && !lieuMatchesEtabNom(lieu, nom);
+          const effectif = Number(entry.effectif) || 0;
+          parEtab[nom].rows.push({ date: dateKey, activite: actKey, effectif, away });
+          parEtab[nom].total += effectif;
+          if(away) parEtab[nom].totalAway += effectif;
         });
       });
     });
@@ -5713,16 +5743,16 @@ ${innerHtml}
     // tient sans avoir à faire défiler quoi que ce soit.
     container.innerHTML = `<div class="recap-etab-list">` + etabNoms.map((nom,i)=>{
       const color = `var(--${PALETTE[i % PALETTE.length]})`;
-      const { rows, total } = data[nom];
-      const rowsHtml = rows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.activite)}</td><td>${r.effectif}</td></tr>`).join("");
+      const { rows, total, totalAway } = data[nom];
+      const rowsHtml = rows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.activite)}</td><td>${r.effectif}</td><td class="${r.away?"state-competition":"state-off"}">${r.away?"✓":"—"}</td></tr>`).join("");
       return `
         <div class="effectif-card">
           <div class="effectif-card-head" style="background:${color};">
             <h4>${escapeHtml(nom)}</h4>
-            <span class="count">Total : ${total}</span>
+            <span class="count">Total : ${total} — Déplacement : ${totalAway}</span>
           </div>
           <table class="effectif-table">
-            <thead><tr><th>Date</th><th>Activité</th><th>Effectif</th></tr></thead>
+            <thead><tr><th>Date</th><th>Activité</th><th>Effectif</th><th>Déplacement</th></tr></thead>
             <tbody>${rowsHtml}</tbody>
           </table>
         </div>`;
