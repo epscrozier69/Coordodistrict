@@ -4929,10 +4929,9 @@ ${innerHtml}
         if(m === "covered") return;
         const s = cal.rowStyles && cal.rowStyles[ri] && cal.rowStyles[ri][ci];
         const text = row[ci] != null ? String(row[ci]) : "";
-        const isMerged = m && typeof m === "object";
         const isChampionnat = isCalendrierNoCheckCell(text);
         let cellContent = escapeHtml(text).replace(/\n/g,"<br>");
-        if(text.trim() !== "" && !isMerged && ci !== 0 && !isChampionnat){
+        if(text.trim() !== "" && ci !== 0 && !isChampionnat){
           const key = ri + "_" + ci + "_" + text.trim();
           const checked = state.calendrierChecks[key] ? "checked" : "";
           cellContent = '<label class="cal-check-label"><span>' + cellContent + '</span><input type="checkbox" class="cal-check" data-key="' + escapeHtml(key) + '" ' + checked + "></label>";
@@ -5726,9 +5725,8 @@ ${innerHtml}
         if(m === "covered") return;
         const s = cal.rowStyles && cal.rowStyles[ri] && cal.rowStyles[ri][ci];
         const text = row[ci] != null ? String(row[ci]) : "";
-        const isMerged = m && typeof m === "object";
         let cellContent = escapeHtml(text).replace(/\n/g,"<br>");
-        if(text.trim() !== "" && !isMerged && ci !== 0 && !isCalendrierNoCheckCell(text)){
+        if(text.trim() !== "" && ci !== 0 && !isCalendrierNoCheckCell(text)){
           const key = ri + "_" + ci + "_" + text.trim();
           const mark = state.calendrierChecks[key] ? "☑" : "☐";
           cellContent = '<span class="cal-print-check">' + mark + '</span><span>' + cellContent + "</span>";
