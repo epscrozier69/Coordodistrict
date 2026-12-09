@@ -97,8 +97,8 @@
   .recap-table{ width:auto; min-width:0; }
   .recap-table th, .recap-table td{ padding:6px 26px 6px 0; }
   .recap-table th:last-child, .recap-table td:last-child{ padding-right:0; }
-  .recap-table th:nth-child(3), .recap-table td:nth-child(3),
-  .recap-table th:nth-child(4), .recap-table td:nth-child(4){ text-align:right; }
+  .recap-table th:nth-child(4), .recap-table td:nth-child(4),
+  .recap-table th:nth-child(5), .recap-table td:nth-child(5){ text-align:right; }
   .recap-card-head{ justify-content:flex-start !important; }
   .recap-card-head .count{ margin-left:4px; }
   .ej-etab-row{ display:flex; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid var(--border); flex-wrap:wrap; }
@@ -5789,7 +5789,7 @@ ${innerHtml}
           }
           const away = !!lieu && !lieuMatchesEtabNom(lieu, nom);
           const effectif = Number(entry.effectif) || 0;
-          parEtab[nom].rows.push({ date: dateKey, activite: actKey, effectif, away });
+          parEtab[nom].rows.push({ date: dateKey, activite: actKey, lieu, effectif, away });
           parEtab[nom].total += effectif;
           if(away) parEtab[nom].totalAway += effectif;
         });
@@ -5819,7 +5819,7 @@ ${innerHtml}
     container.innerHTML = `<div class="recap-etab-list">` + etabNoms.map((nom,i)=>{
       const color = `var(--${PALETTE[i % PALETTE.length]})`;
       const { rows, total, totalAway } = data[nom];
-      const rowsHtml = rows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.activite)}</td><td>${r.effectif}</td><td>${r.away?r.effectif:""}</td></tr>`).join("");
+      const rowsHtml = rows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.activite)}</td><td>${escapeHtml(r.lieu)}</td><td>${r.effectif}</td><td>${r.away?r.effectif:""}</td></tr>`).join("");
       return `
         <div class="effectif-card">
           <div class="effectif-card-head recap-card-head" style="background:${color};">
@@ -5827,7 +5827,7 @@ ${innerHtml}
             <span class="count">Total : ${total} — Déplacement : ${totalAway}</span>
           </div>
           <table class="effectif-table recap-table">
-            <thead><tr><th>Date</th><th>Activité</th><th>Effectif</th><th>Déplacement</th></tr></thead>
+            <thead><tr><th>Date</th><th>Activité</th><th>Lieu</th><th>Effectif</th><th>Déplacement</th></tr></thead>
             <tbody>${rowsHtml}</tbody>
           </table>
         </div>`;
