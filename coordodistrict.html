@@ -1606,15 +1606,28 @@
     syncInFlight = true;
     setSyncStatus("Synchronisation en cours…");
     fetchRemoteState().then(remote=>{
+      if(!remote){
+        // Impossible de vérifier l'état serveur avant d'envoyer (hors ligne,
+        // serveur injoignable, réponse invalide) : on N'ENVOIE PAS l'état
+        // local tel quel. Sans cette protection, cet envoi écraserait sur le
+        // serveur des données saisies sur un autre appareil et jamais encore
+        // rechargées ici (ex: effectifs par activité ou par journée d'un
+        // collègue) — ce qui a déjà effacé de vraies données par le passé.
+        // Le rafraîchissement périodique (toutes les 60s) retentera l'envoi
+        // tant que les modifications locales ne sont pas confirmées envoyées.
+        setSyncStatus("Hors ligne ou serveur injoignable : modifications conservées localement, seront envoyées dès que possible.");
+        return null;
+      }
       mergeEffectifsFromRemote(remote);
       cacheStateLocally();
       return fetch(SYNC_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({ token: SYNC_TOKEN, ts: Date.now(), data: state })
-      });
-    }).then(r=>r.json()).then(json=>{
-        if(json && json.ok){ setSyncStatus("Synchronisé à " + new Date().toLocaleTimeString("fr-FR", {hour:"2-digit", minute:"2-digit"})); setSyncDayNumFromSuccess(); }
+      }).then(r=>r.json());
+    }).then(json=>{
+        if(json === null){ /* déjà géré ci-dessus : aucun envoi tenté */ }
+        else if(json && json.ok){ setSyncStatus("Synchronisé à " + new Date().toLocaleTimeString("fr-FR", {hour:"2-digit", minute:"2-digit"})); setSyncDayNumFromSuccess(); }
         else {
           const msg = "Échec de la synchronisation : " + (json && json.error ? json.error : "réponse inattendue");
           setSyncStatus(msg);
@@ -5821,6 +5834,13 @@ ${innerHtml}
           state = migrateStocks(remote);
           cacheStateLocally();
           renderAll();
+        } else if(localTime > remoteTime && !syncInFlight){
+          // Des modifications locales n'ont apparemment jamais atteint le
+          // serveur (ex: un envoi précédent a été annulé parce que l'état
+          // serveur était injoignable à ce moment-là, voir pushRemoteState) :
+          // on retente l'envoi automatiquement, sans attendre une nouvelle
+          // modification de l'utilisatrice.
+          pushRemoteState();
         }
         autoMigratePhotosIfNeeded();
       });
