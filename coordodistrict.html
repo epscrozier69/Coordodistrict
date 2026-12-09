@@ -5197,7 +5197,7 @@ ${innerHtml}
   //    majuscule (ex. "Chabroux / Iris"), tous les noms sont gardés.
   // Reste une aide à la saisie : l'utilisateur garde la main pour
   // renommer/ajouter un lieu si la détection automatique se trompe.
-  const CAL_CATEGORY_TOKEN_RE = /^(j\d+|bf|bg|mf|mg|ss|benjamin(e)?s?|minime(e)?s?|cadet(te)?s?|junior(e)?s?|senior(e)?s?|f[ée]minin(e)?s?|masculin(e)?s?|\d+)$/i;
+  const CAL_CATEGORY_TOKEN_RE = /^(j\d+|bf|bg|mf|mg|ss|benj(amin(e)?s?)?|min(ime(e)?s?)?|cadet(te)?s?|junior(e)?s?|senior(e)?s?|f[ée]minin(e)?s?|masculin(e)?s?|\d+)$/i;
   // Certains établissements ont été renommés depuis dans l'annuaire, mais le
   // calendrier (saisi par le district, hors de notre contrôle) continue de
   // citer l'ancien nom ; de même, un même lieu de compétition peut être noté
@@ -5224,7 +5224,7 @@ ${innerHtml}
     const venueLines = lines.length > 1 ? lines.slice(1) : (singleLineIsVenue ? lines : []);
     const tokens = [];
     venueLines.forEach(line=>{
-      line.split(/[\/,]/).map(t=>t.trim()).filter(Boolean).forEach(t=>{
+      line.split(/[\/,+]/).map(t=>t.trim()).filter(Boolean).forEach(t=>{
         if(!CAL_CATEGORY_TOKEN_RE.test(t)) tokens.push(t);
       });
     });
