@@ -261,6 +261,8 @@
     font-size:.82rem; font-weight:600; cursor:pointer;
   }
   .ag-tab-btn.active{ background:var(--c1); color:#fff; border-color:var(--c1); }
+  .ag-tab-btn-rouge{ background:#fbe4e1; border-color:#f0b3ac; color:#8a2e22; }
+  .ag-tab-btn-rouge.active{ background:var(--c1); color:#fff; border-color:var(--c1); }
   .export-row{ margin-bottom:24px; }
   .export-row-title{ font-size:.95rem; margin:0 0 10px; color:var(--text); }
   .export-tiles{ display:flex; gap:14px; flex-wrap:wrap; }
@@ -496,11 +498,11 @@
     </div>
 
     <div class="ag-tabs" id="activites-subtabs">
-      <button type="button" class="ag-tab-btn active" data-act-subtab="competition">Activités engagées en compétition</button>
-      <button type="button" class="ag-tab-btn" data-act-subtab="effectifs">Effectifs prévisionnels (compétition)</button>
+      <button type="button" class="ag-tab-btn ag-tab-btn-rouge active" data-act-subtab="competition">Activités engagées en compétition</button>
+      <button type="button" class="ag-tab-btn ag-tab-btn-rouge" data-act-subtab="effectifs">Effectifs prévisionnels (compétition)</button>
+      <button type="button" class="ag-tab-btn ag-tab-btn-rouge" data-act-subtab="competitions">Compétitions</button>
       <button type="button" class="ag-tab-btn" data-act-subtab="organisation">Organisation District Villeurbanne</button>
       <button type="button" class="ag-tab-btn" data-act-subtab="pratiquees">Activités pratiquées (loisir)</button>
-      <button type="button" class="ag-tab-btn" data-act-subtab="competitions">Compétitions</button>
     </div>
 
     <!-- 1. Compétition -->
@@ -538,44 +540,7 @@
       </div>
     </div>
 
-    <!-- 3. Organisation District Villeurbanne -->
-    <div id="activites-subtab-organisation" class="act-subtab-panel hidden">
-      <div class="panel-header" style="margin-top:10px;">
-        <h2>Organisation District Villeurbanne</h2>
-        <div class="actions">
-          <button id="btn-add-lieu" class="secondary">➕ Ajouter un lieu</button>
-          <button id="btn-add-external-etab" class="secondary">➕ Ajouter un établissement</button>
-          <button id="btn-export-interdistrict-pdf" class="secondary">📄 Export PDF</button>
-          <button id="btn-export-interdistrict-excel" class="secondary">📊 Exporter ce tableau</button>
-        </div>
-      </div>
-      <div id="body-organisation">
-        <p class="hint">Pour chaque activité en compétition : choisissez le lieu, répartissez les établissements en plusieurs poules si besoin.</p>
-        <div id="interdistrict-container"></div>
-      </div>
-    </div>
-
-    <!-- 4. Loisir -->
-    <div id="activites-subtab-pratiquees" class="act-subtab-panel hidden">
-      <div class="panel-header" style="margin-top:10px;">
-        <h2>Activités pratiquées (loisir)</h2>
-        <div class="actions">
-          <button id="btn-export-pratiquees-pdf" class="secondary">📄 Export PDF</button>
-          <button id="btn-export-pratiquees-excel" class="secondary">📊 Exporter ce tableau</button>
-        </div>
-      </div>
-      <div id="body-pratiquees">
-        <p class="hint">Récapitulatif non modifiable — le choix des activités se fait dans la fiche de chaque collègue</p>
-        <div class="table-wrap">
-          <table id="table-activites-pratiquees">
-            <thead><tr id="thead-activites-pratiquees-row"></tr></thead>
-            <tbody id="tbody-activites-pratiquees"></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <!-- 5. Compétitions (effectifs par journée + récap) -->
+    <!-- 3. Compétitions (effectifs par journée + récap) -->
     <div id="activites-subtab-competitions" class="act-subtab-panel hidden">
       <div class="panel-header" style="margin-top:10px;">
         <h2>Compétitions</h2>
@@ -592,6 +557,43 @@
       <div id="competitions-subtab-recap" class="comp-subtab-panel hidden">
         <p class="hint">Total des effectifs saisis dans « Effectifs par journée », par établissement et par activité, toutes journées confondues. La colonne « Déplacement » indique les élèves dont le lieu de compétition n'est pas leur établissement (besoin d'une carte de transport).</p>
         <div id="recap-effectifs-etab-container"></div>
+      </div>
+    </div>
+
+    <!-- 4. Organisation District Villeurbanne -->
+    <div id="activites-subtab-organisation" class="act-subtab-panel hidden">
+      <div class="panel-header" style="margin-top:10px;">
+        <h2>Organisation District Villeurbanne</h2>
+        <div class="actions">
+          <button id="btn-add-lieu" class="secondary">➕ Ajouter un lieu</button>
+          <button id="btn-add-external-etab" class="secondary">➕ Ajouter un établissement</button>
+          <button id="btn-export-interdistrict-pdf" class="secondary">📄 Export PDF</button>
+          <button id="btn-export-interdistrict-excel" class="secondary">📊 Exporter ce tableau</button>
+        </div>
+      </div>
+      <div id="body-organisation">
+        <p class="hint">Pour chaque activité en compétition : choisissez le lieu, répartissez les établissements en plusieurs poules si besoin.</p>
+        <div id="interdistrict-container"></div>
+      </div>
+    </div>
+
+    <!-- 5. Loisir -->
+    <div id="activites-subtab-pratiquees" class="act-subtab-panel hidden">
+      <div class="panel-header" style="margin-top:10px;">
+        <h2>Activités pratiquées (loisir)</h2>
+        <div class="actions">
+          <button id="btn-export-pratiquees-pdf" class="secondary">📄 Export PDF</button>
+          <button id="btn-export-pratiquees-excel" class="secondary">📊 Exporter ce tableau</button>
+        </div>
+      </div>
+      <div id="body-pratiquees">
+        <p class="hint">Récapitulatif non modifiable — le choix des activités se fait dans la fiche de chaque collègue</p>
+        <div class="table-wrap">
+          <table id="table-activites-pratiquees">
+            <thead><tr id="thead-activites-pratiquees-row"></tr></thead>
+            <tbody id="tbody-activites-pratiquees"></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </section>
