@@ -1596,6 +1596,74 @@
         });
       });
     }
+    // Même risque, pour toute AUTRE liste modifiable depuis plusieurs
+    // appareils (cartes TCL, récompenses, AG, stock, Organisation District,
+    // cases cochées du calendrier) : fusion additive par identifiant, sans
+    // jamais écraser une entrée déjà présente localement. Avant cette
+    // fusion, seuls les effectifs par activité en bénéficiaient — ce qui a
+    // déjà causé la perte complète des cartes TCL, récompenses et AG d'un
+    // appareil à l'autre.
+    const mergeArrayById = (localArr, remoteArr)=>{
+      if(!Array.isArray(remoteArr) || !remoteArr.length) return Array.isArray(localArr) ? localArr : [];
+      const local = Array.isArray(localArr) ? localArr.slice() : [];
+      const localIds = new Set(local.map(x=> x && x.id));
+      remoteArr.forEach(item=>{ if(item && item.id != null && !localIds.has(item.id)) local.push(item); });
+      return local;
+    };
+    if(Array.isArray(remote.ags)){
+      if(!Array.isArray(state.ags)) state.ags = [];
+      const localById = new Map(state.ags.map(a=>[a.id, a]));
+      remote.ags.forEach(ra=>{
+        const la = localById.get(ra.id);
+        if(!la){ state.ags.push(ra); return; }
+        if(ra.presences){
+          if(!la.presences) la.presences = {};
+          Object.keys(ra.presences).forEach(profId=>{ if(!(profId in la.presences)) la.presences[profId] = ra.presences[profId]; });
+        }
+      });
+    }
+    if(Array.isArray(remote.remboursements)) state.remboursements = mergeArrayById(state.remboursements, remote.remboursements);
+    if(remote.stockCartes && Array.isArray(remote.stockCartes.recharges)){
+      if(!state.stockCartes) state.stockCartes = { initial:0, recharges:[] };
+      state.stockCartes.recharges = mergeArrayById(state.stockCartes.recharges, remote.stockCartes.recharges);
+    }
+    if(remote.stockRecompenses){
+      ["or","argent","bronze","coupes"].forEach(cat=>{
+        if(remote.stockRecompenses[cat] && Array.isArray(remote.stockRecompenses[cat].recharges)){
+          if(!state.stockRecompenses) state.stockRecompenses = {};
+          if(!state.stockRecompenses[cat]) state.stockRecompenses[cat] = { initial:0, recharges:[] };
+          state.stockRecompenses[cat].recharges = mergeArrayById(state.stockRecompenses[cat].recharges, remote.stockRecompenses[cat].recharges);
+        }
+      });
+    }
+    if(remote.calendrierChecks){
+      if(!state.calendrierChecks) state.calendrierChecks = {};
+      Object.keys(remote.calendrierChecks).forEach(k=>{ if(!(k in state.calendrierChecks)) state.calendrierChecks[k] = remote.calendrierChecks[k]; });
+    }
+    if(remote.interdistrict){
+      if(!state.interdistrict) state.interdistrict = {};
+      Object.keys(remote.interdistrict).forEach(act=>{
+        if(!state.interdistrict[act]){ state.interdistrict[act] = remote.interdistrict[act]; return; }
+        const local = state.interdistrict[act];
+        const remoteEntry = remote.interdistrict[act];
+        if(Array.isArray(remoteEntry.rows)) local.rows = mergeArrayById(local.rows, remoteEntry.rows);
+        if(Array.isArray(remoteEntry.externalEtabs)) local.externalEtabs = mergeArrayById(local.externalEtabs, remoteEntry.externalEtabs);
+      });
+    }
+    // Par établissement (cartes TCL, récompenses) : les établissements
+    // eux-mêmes sont déjà appariés 1-1 par id (contrairement aux cas
+    // exceptionnels de rattrapage par nom gérés ponctuellement ailleurs).
+    if(Array.isArray(remote.etablissements)){
+      const localEtabById = new Map(state.etablissements.map(e=>[e.id, e]));
+      remote.etablissements.forEach(re=>{
+        const le = localEtabById.get(re.id);
+        if(!le) return;
+        le.cartesDemandes = mergeArrayById(le.cartesDemandes, re.cartesDemandes);
+        le.cartes = mergeArrayById(le.cartes, re.cartes);
+        le.recompensesDemandes = mergeArrayById(le.recompensesDemandes, re.recompensesDemandes);
+        le.recompenses = mergeArrayById(le.recompenses, re.recompenses);
+      });
+    }
   }
   function pushRemoteState(){
     if(!SYNC_URL || NOSYNC) return;
