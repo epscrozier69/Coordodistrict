@@ -5150,9 +5150,14 @@ ${innerHtml}
   const CAL_CATEGORY_TOKEN_RE = /^(j\d+|bf|bg|mf|mg|ss|benjamin(e)?s?|minime(e)?s?|cadet(te)?s?|junior(e)?s?|senior(e)?s?|f[ée]minin(e)?s?|masculin(e)?s?|\d+)$/i;
   // Certains établissements ont été renommés depuis dans l'annuaire, mais le
   // calendrier (saisi par le district, hors de notre contrôle) continue de
-  // citer l'ancien nom — à compléter au fil des cas rencontrés.
+  // citer l'ancien nom ; de même, un même lieu de compétition peut être noté
+  // sous deux noms différents selon la journée (ex. "Cusset" = quartier où
+  // se trouve la piscine E. Gagnaire) — à compléter au fil des cas
+  // rencontrés, pour que les deux formes soient reconnues comme un seul et
+  // même lieu (et non comptées séparément).
   const CALENDRIER_ETAB_RENOMMES = {
-    "tonkin": "Collège du cinéma Bertrand Tavernier"
+    "tonkin": "Collège du cinéma Bertrand Tavernier",
+    "cusset": "Piscine E. Gagnaire"
   };
   function resolveCalEtabAlias(raw){
     const key = calActNormalize(raw);
