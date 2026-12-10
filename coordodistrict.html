@@ -45,8 +45,11 @@
     background:rgba(255,255,255,.18); padding:4px 14px; border-radius:20px;
     font-size:.9rem; font-weight:600;
   }
-  .sync-daynum-badge{
+  .topbar-badges{
     position:absolute; top:12px; right:20px;
+    display:flex; flex-direction:column; align-items:flex-end; gap:4px;
+  }
+  .sync-daynum-badge{
     background:rgba(255,255,255,.18); color:#fff;
     padding:3px 10px; border-radius:14px; font-size:.75rem; font-weight:600;
   }
@@ -440,7 +443,7 @@
 
   @media (max-width:720px){
     .topbar-inner h1{ font-size:1.15rem; }
-    .sync-daynum-badge{ position:static; display:block; width:fit-content; margin:4px auto 0; }
+    .topbar-badges{ position:static; flex-direction:row; flex-wrap:wrap; justify-content:center; align-items:center; width:fit-content; margin:4px auto 0; }
     nav.tabs{ gap:6px; }
     .tab-btn{ padding:7px 11px; font-size:.78rem; }
     .panel-header h2{ font-size:1.05rem; }
@@ -457,7 +460,10 @@
     <h1>District de Villeurbanne</h1>
     <span class="year-badge">2026-2027</span>
   </div>
-  <span class="sync-daynum-badge" id="sync-daynum-info" title="Numéro de la synchronisation du jour"></span>
+  <div class="topbar-badges">
+    <span class="sync-daynum-badge" id="header-last-modified-info" title="Dernière modification des données (identique sur tous les appareils une fois synchronisés)"></span>
+    <span class="sync-daynum-badge" id="sync-daynum-info" title="Numéro de la synchronisation du jour (propre à cet appareil)"></span>
+  </div>
   <nav class="tabs">
     <button class="tab-btn active" data-tab="profs">Annuaire</button>
     <button class="tab-btn" data-tab="activites">Activités</button>
@@ -2311,13 +2317,23 @@
   let syncStatusInitialized = false;
   function renderLastModifiedInfo(){
     const el = document.getElementById("last-modified-info");
+    const headerEl = document.getElementById("header-last-modified-info");
     syncStatusEl.current = document.getElementById("sync-status-info");
     syncDayNumEl.current = document.getElementById("sync-daynum-info");
-    if(!state.lastModified){ el.textContent = ""; }
-    else{
+    if(!state.lastModified){
+      el.textContent = "";
+      if(headerEl) headerEl.textContent = "";
+    } else{
       const d = new Date(state.lastModified);
       const formatted = d.toLocaleDateString("fr-FR") + " à " + d.toLocaleTimeString("fr-FR", {hour:"2-digit", minute:"2-digit"});
       el.textContent = "Dernière modification : " + formatted + (SYNC_URL ? "" : " — pensez à Sauvegarder puis Restaurer sur l'autre appareil pour synchroniser.");
+      // Même information que ci-dessus, en version compacte pour le bandeau
+      // du haut (identique sur tous les appareils une fois synchronisés,
+      // contrairement au compteur de synchro qui est propre à chaque appareil).
+      if(headerEl){
+        const compact = d.toLocaleDateString("fr-FR") + " " + d.toLocaleTimeString("fr-FR", {hour:"2-digit", minute:"2-digit"});
+        headerEl.textContent = "MàJ : " + compact;
+      }
     }
     // Ne pas écraser à chaque rendu le vrai statut posé par setSyncStatus()
     // ("Synchronisé à HH:MM", erreur...) — seulement l'initialiser une fois,
