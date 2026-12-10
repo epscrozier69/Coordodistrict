@@ -5871,6 +5871,10 @@ ${innerHtml}
     if(!a || !b) return false;
     return a === b || b.includes(a) || a.includes(b);
   }
+  // Effectif pas encore saisi pour une entrée présente (non retirée) dans
+  // Effectifs par journée : affiché "?" dans les récaps plutôt que vide ou
+  // "0", pour distinguer un oubli de saisie d'un effectif de 0 confirmé.
+  function recapEffectifLabel(effectif){ return effectif == null ? "?" : effectif; }
   function recapEffectifsData(){
     const parEtab = {}; // nom établissement -> { rows:[{date,activite,effectif,away}], total, totalAway }
     // Le lieu d'une entrée n'est pas toujours enregistré explicitement quand
@@ -5890,7 +5894,12 @@ ${innerHtml}
       const byAct = state.effectifsJournee[dateKey];
       Object.keys(byAct).forEach(actKey=>{
         Object.values(byAct[actKey]).forEach(entry=>{
-          if(entry.excluded || entry.effectif == null) return;
+          // Un établissement présent dans « Effectifs par journée » (non
+          // retiré) doit apparaître dans le récap même si son effectif n'a
+          // pas encore été saisi — affiché "?" (voir rendu) plutôt
+          // qu'absent, pour que l'oubli reste visible au lieu de disparaître
+          // silencieusement.
+          if(entry.excluded) return;
           const nom = entry.etabNom || "?";
           if(!parEtab[nom]) parEtab[nom] = { rows: [], total: 0, totalAway: 0 };
           let lieu = entry.lieu || "";
@@ -5905,11 +5914,12 @@ ${innerHtml}
           // jamais afficher deux formes différentes du même lieu.
           lieu = resolveCalEtabAlias(lieu);
           const away = !!lieu && !lieuMatchesEtabNom(lieu, nom);
-          const effectif = Number(entry.effectif) || 0;
+          const effectif = entry.effectif; // null = pas encore saisi ("?" au rendu)
+          const effectifNum = Number(effectif) || 0;
           const titre = calTitreCompetition(getCellText(dateKey, actKey));
           parEtab[nom].rows.push({ date: dateKey, activite: actKey, titre, lieu, effectif, away });
-          parEtab[nom].total += effectif;
-          if(away) parEtab[nom].totalAway += effectif;
+          parEtab[nom].total += effectifNum;
+          if(away) parEtab[nom].totalAway += effectifNum;
         });
       });
     });
@@ -5937,7 +5947,7 @@ ${innerHtml}
     container.innerHTML = `<div class="recap-etab-list">` + etabNoms.map((nom,i)=>{
       const color = `var(--${PALETTE[i % PALETTE.length]})`;
       const { rows, total, totalAway } = data[nom];
-      const rowsHtml = rows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.activite)}${r.titre?` — ${escapeHtml(r.titre)}`:""}</td><td>${escapeHtml(r.lieu)}</td><td>${r.effectif}</td><td>${r.away?r.effectif:""}</td></tr>`).join("");
+      const rowsHtml = rows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.activite)}${r.titre?` — ${escapeHtml(r.titre)}`:""}</td><td>${escapeHtml(r.lieu)}</td><td>${recapEffectifLabel(r.effectif)}</td><td>${r.away?recapEffectifLabel(r.effectif):""}</td></tr>`).join("");
       return `
         <div class="effectif-card">
           <div class="effectif-card-head recap-card-head" style="background:${color};">
@@ -5970,7 +5980,7 @@ ${innerHtml}
       const byAct = state.effectifsJournee[dateKey];
       Object.keys(byAct).forEach(actKey=>{
         Object.values(byAct[actKey]).forEach(entry=>{
-          if(entry.excluded || entry.effectif == null) return;
+          if(entry.excluded) return;
           const nom = entry.etabNom || "?";
           if(!parActivite[actKey]) parActivite[actKey] = { rows: [], total: 0, totalAway: 0 };
           let lieu = entry.lieu || "";
@@ -5980,11 +5990,12 @@ ${innerHtml}
           }
           lieu = resolveCalEtabAlias(lieu);
           const away = !!lieu && !lieuMatchesEtabNom(lieu, nom);
-          const effectif = Number(entry.effectif) || 0;
+          const effectif = entry.effectif; // null = pas encore saisi ("?" au rendu)
+          const effectifNum = Number(effectif) || 0;
           const titre = calTitreCompetition(getCellText(dateKey, actKey));
           parActivite[actKey].rows.push({ date: dateKey, etabNom: nom, titre, lieu, effectif, away });
-          parActivite[actKey].total += effectif;
-          if(away) parActivite[actKey].totalAway += effectif;
+          parActivite[actKey].total += effectifNum;
+          if(away) parActivite[actKey].totalAway += effectifNum;
         });
       });
     });
@@ -6041,7 +6052,7 @@ ${innerHtml}
               tr += `<td rowspan="${lieuCount}">${escapeHtml(lieuLabel)}</td>`;
               firstInLieu = false;
             }
-            tr += `<td>${escapeHtml(r.etabNom)}</td><td class="recap-num">${r.effectif}</td><td class="recap-num">${r.away?r.effectif:""}</td></tr>`;
+            tr += `<td>${escapeHtml(r.etabNom)}</td><td class="recap-num">${recapEffectifLabel(r.effectif)}</td><td class="recap-num">${r.away?recapEffectifLabel(r.effectif):""}</td></tr>`;
             htmlRows.push(tr);
           }
           li = lj;
