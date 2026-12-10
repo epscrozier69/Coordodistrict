@@ -5962,10 +5962,50 @@ ${innerHtml}
       container.innerHTML = '<p class="hint">Aucun effectif saisi pour le moment (sous-onglet « Effectifs par journée »).</p>';
       return;
     }
+    // Les lignes sont déjà triées par date puis par lieu : on regroupe les
+    // lignes consécutives de même date (puis de même lieu au sein de cette
+    // date) sous une seule cellule fusionnée (rowspan), pour afficher
+    // d'abord la date, puis le lieu, puis les établissements présents.
+    function buildGroupedRowsHtml(rows){
+      const htmlRows = [];
+      let di = 0;
+      while(di < rows.length){
+        const date = rows[di].date;
+        let dj = di;
+        while(dj < rows.length && rows[dj].date === date) dj++;
+        const dateCount = dj - di;
+        let firstInDate = true;
+        let li = di;
+        while(li < dj){
+          const lieu = rows[li].lieu;
+          let lj = li;
+          while(lj < dj && rows[lj].lieu === lieu) lj++;
+          const lieuCount = lj - li;
+          let firstInLieu = true;
+          for(let k=li;k<lj;k++){
+            const r = rows[k];
+            let tr = "<tr>";
+            if(firstInDate){
+              tr += `<td rowspan="${dateCount}">${escapeHtml(date)}</td>`;
+              firstInDate = false;
+            }
+            if(firstInLieu){
+              tr += `<td rowspan="${lieuCount}">${escapeHtml(lieu)}</td>`;
+              firstInLieu = false;
+            }
+            tr += `<td>${escapeHtml(r.etabNom)}</td><td>${r.effectif}</td><td>${r.away?r.effectif:""}</td></tr>`;
+            htmlRows.push(tr);
+          }
+          li = lj;
+        }
+        di = dj;
+      }
+      return htmlRows.join("");
+    }
     container.innerHTML = `<div class="recap-etab-list">` + activites.map((act,i)=>{
       const color = `var(--${PALETTE[i % PALETTE.length]})`;
       const { rows, total, totalAway } = data[act];
-      const rowsHtml = rows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.etabNom)}</td><td>${escapeHtml(r.lieu)}</td><td>${r.effectif}</td><td>${r.away?r.effectif:""}</td></tr>`).join("");
+      const rowsHtml = buildGroupedRowsHtml(rows);
       return `
         <div class="effectif-card">
           <div class="effectif-card-head recap-card-head" style="background:${color};">
@@ -5973,7 +6013,7 @@ ${innerHtml}
             <span class="count">Total : ${total} — Déplacement : ${totalAway}</span>
           </div>
           <table class="effectif-table recap-table">
-            <thead><tr><th>Date</th><th>Établissement</th><th>Lieu</th><th>Effectif</th><th>Déplacement</th></tr></thead>
+            <thead><tr><th>Date</th><th>Lieu</th><th>Établissement</th><th>Effectif</th><th>Déplacement</th></tr></thead>
             <tbody>${rowsHtml}</tbody>
           </table>
         </div>`;
