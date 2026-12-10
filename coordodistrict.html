@@ -5054,11 +5054,14 @@ ${innerHtml}
 
   // ---------- INIT ----------
   // Cellules sans case à cocher : championnats départementaux/académiques
-  // (Ch DPT, Ch ACAD, Ch Inter-Acad, CD, Acad, Dpt) et événements hors
-  // rencontres sportives standard (Festival HIP HOP, Jeux du Sport Partagé).
+  // (Ch DPT, Ch ACAD, Ch Inter-Acad, CD, Acad, Dpt, Championnat départemental,
+  // Championnat Académique), événements hors rencontres sportives standard
+  // (Festival HIP HOP, Jeux du Sport Partagé), vacances scolaires, et
+  // événements ponctuels non liés à une rencontre à suivre établissement par
+  // établissement (La lycéenne, Tournoi OL Lyonnes, CF Rugby).
   // Partagée entre l'affichage à l'écran et l'export PDF pour rester cohérente.
   function isCalendrierNoCheckCell(text){
-    return /\bcd\b|ch\s*dpt|ch\s*acad|ch\s*inter-?acad|\bacad\b|\bdpt\b|festival\s*hip\s*hop|jeux\s*du\s*sport\s*partag/i.test(text);
+    return /\bcd\b|ch\s*dpt|ch\s*acad|ch\s*inter-?acad|\bacad\b|\bdpt\b|festival\s*hip\s*hop|jeux\s*du\s*sport\s*partag|vacances|championnat\s*d[ée]partemental|championnat\s*acad[ée]mique|la\s*lyc[ée]enne|tournoi\s*ol\s*lyonnes|cf\s*rugby/i.test(text);
   }
   function calendrierCellStyle(s){
     if(!s) return "";
@@ -5948,7 +5951,7 @@ ${innerHtml}
     container.innerHTML = `<div class="recap-etab-list">` + etabNoms.map((nom,i)=>{
       const color = `var(--${PALETTE[i % PALETTE.length]})`;
       const { rows, total, totalAway } = data[nom];
-      const rowsHtml = rows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.activite)}${r.titre?` — ${escapeHtml(r.titre)}`:""}</td><td>${escapeHtml(r.lieu)}</td><td>${recapEffectifLabel(r.effectif)}</td><td>${r.away?recapEffectifLabel(r.effectif):""}</td></tr>`).join("");
+      const rowsHtml = rows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.activite)}${r.titre?` — ${escapeHtml(r.titre)}`:""}</td><td class="recap-col-lieu">${escapeHtml(r.lieu)}</td><td class="recap-num">${recapEffectifLabel(r.effectif)}</td><td class="recap-num">${r.away?recapEffectifLabel(r.effectif):""}</td></tr>`).join("");
       return `
         <div class="effectif-card">
           <div class="effectif-card-head recap-card-head" style="background:${color};">
@@ -5956,7 +5959,7 @@ ${innerHtml}
             <span class="count">Total : ${total} — Déplacement : ${totalAway}</span>
           </div>
           <table class="effectif-table recap-table">
-            <thead><tr><th>Date</th><th>Activité</th><th>Lieu</th><th>Effectif</th><th>Déplacement</th></tr></thead>
+            <thead><tr><th>Date</th><th>Activité</th><th class="recap-col-lieu">Lieu</th><th class="recap-num">Effectif</th><th class="recap-num">Déplacement</th></tr></thead>
             <tbody>${rowsHtml}</tbody>
           </table>
         </div>`;
@@ -6053,7 +6056,7 @@ ${innerHtml}
               firstInDate = false;
             }
             if(firstInLieu){
-              tr += `<td rowspan="${lieuCount}">${escapeHtml(lieuLabel)}</td>`;
+              tr += `<td class="recap-col-lieu" rowspan="${lieuCount}">${escapeHtml(lieuLabel)}</td>`;
               firstInLieu = false;
             }
             tr += `<td>${escapeHtml(r.etabNom)}</td><td class="recap-num">${recapEffectifLabel(r.effectif)}</td><td class="recap-num">${r.away?recapEffectifLabel(r.effectif):""}</td></tr>`;
@@ -6076,7 +6079,7 @@ ${innerHtml}
             <span class="count">Total : ${total} — Déplacement : ${totalAway}</span>
           </div>
           <table class="effectif-table recap-table">
-            <thead><tr><th>Date</th><th>Lieu</th><th>Établissement</th><th>Effectif</th><th>Déplacement</th></tr></thead>
+            <thead><tr><th>Date</th><th class="recap-col-lieu">Lieu</th><th>Établissement</th><th class="recap-num">Effectif</th><th class="recap-num">Déplacement</th></tr></thead>
             <tbody>${rowsHtml}</tbody>
           </table>
         </div>`;
@@ -6111,23 +6114,22 @@ ${innerHtml}
   }
   // À l'écran, .recap-table laisse chaque colonne s'élargir librement selon
   // son contenu (white-space:nowrap sur .effectif-table), ce qui déborde du
-  // cadre imprimable dès qu'un nom d'établissement est long (la ligne est
-  // alors tronquée/coupée à droite plutôt que de passer à la ligne). En
-  // impression : page en PAYSAGE (5 colonnes, dont 2 textuelles souvent
-  // longues — Établissement/Activité et Lieu — ne tiennent pas confortablement
-  // en portrait), largeurs figées en pourcentage (table-layout:fixed) et
-  // retour à la ligne autorisé, pour que toutes les colonnes tiennent
-  // systématiquement sur la largeur de la page.
+  // cadre imprimable dès qu'un nom d'établissement est long. Reste en
+  // PORTRAIT à l'impression (demandé explicitement) : largeurs figées en
+  // pourcentage (table-layout:fixed) plutôt qu'en PAYSAGE, avec la colonne
+  // Lieu (généralement courte) réduite pour que Effectif/Déplacement
+  // (toujours en dernière position dans les deux récaps) restent pleinement
+  // lisibles, jamais tronqués. Lieu n'est pas à la même position dans les
+  // deux tableaux (Date/Activité/LIEU/Effectif/Déplacement vs
+  // Date/LIEU/Établissement/Effectif/Déplacement) : ciblé par classe
+  // (.recap-col-lieu / .recap-num), pas par position de colonne (nth-child).
   const RECAP_PRINT_STYLE = `
-    @page{ size: A4 landscape; margin:10mm; }
     .effectif-card{ page-break-inside:avoid; }
     .recap-table{ width:100% !important; table-layout:fixed; }
     .recap-table th, .recap-table td{ white-space:normal !important; word-break:break-word; overflow-wrap:break-word; }
-    .recap-table th:nth-child(1), .recap-table td:nth-child(1){ width:16%; }
-    .recap-table th:nth-child(2), .recap-table td:nth-child(2){ width:27%; }
-    .recap-table th:nth-child(3), .recap-table td:nth-child(3){ width:27%; }
-    .recap-table th:nth-child(4), .recap-table td:nth-child(4){ width:15%; }
-    .recap-table th:nth-child(5), .recap-table td:nth-child(5){ width:15%; }
+    .recap-table th:nth-child(1), .recap-table td:nth-child(1){ width:13%; }
+    .recap-table th.recap-col-lieu, .recap-table td.recap-col-lieu{ width:14%; }
+    .recap-table th.recap-num, .recap-table td.recap-num{ width:19%; }
   `;
   document.getElementById("btn-export-recap-etab-pdf").addEventListener("click", ()=>{
     renderRecapEffectifsEtab();
