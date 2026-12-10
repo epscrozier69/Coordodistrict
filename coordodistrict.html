@@ -5946,7 +5946,9 @@ ${innerHtml}
     Object.values(parActivite).forEach(a=>{
       a.rows.sort((r1,r2)=>{
         const k = calDateSortKey(r1.date).localeCompare(calDateSortKey(r2.date));
-        return k !== 0 ? k : r1.etabNom.localeCompare(r2.etabNom, "fr", {sensitivity:"base"});
+        if(k !== 0) return k;
+        const kl = r1.lieu.localeCompare(r2.lieu, "fr", {sensitivity:"base"});
+        return kl !== 0 ? kl : r1.etabNom.localeCompare(r2.etabNom, "fr", {sensitivity:"base"});
       });
     });
     return parActivite;
