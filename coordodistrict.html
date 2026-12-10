@@ -6109,17 +6109,17 @@ ${innerHtml}
       .ej-etab-row{ padding:3px 0; }
     `);
   }
-  // En écran, .recap-table reste à sa largeur de contenu (évite des
-  // colonnes trop écartées sur une carte pleine largeur) ; à l'impression,
-  // on l'étire en revanche sur toute la largeur de la page.
   // À l'écran, .recap-table laisse chaque colonne s'élargir librement selon
   // son contenu (white-space:nowrap sur .effectif-table), ce qui déborde du
   // cadre imprimable dès qu'un nom d'établissement est long (la ligne est
   // alors tronquée/coupée à droite plutôt que de passer à la ligne). En
-  // impression, on fige des largeurs en pourcentage (table-layout:fixed) et
-  // on autorise le retour à la ligne, pour que toutes les colonnes tiennent
+  // impression : page en PAYSAGE (5 colonnes, dont 2 textuelles souvent
+  // longues — Établissement/Activité et Lieu — ne tiennent pas confortablement
+  // en portrait), largeurs figées en pourcentage (table-layout:fixed) et
+  // retour à la ligne autorisé, pour que toutes les colonnes tiennent
   // systématiquement sur la largeur de la page.
   const RECAP_PRINT_STYLE = `
+    @page{ size: A4 landscape; margin:10mm; }
     .effectif-card{ page-break-inside:avoid; }
     .recap-table{ width:100% !important; table-layout:fixed; }
     .recap-table th, .recap-table td{ white-space:normal !important; word-break:break-word; overflow-wrap:break-word; }
