@@ -6115,15 +6115,19 @@ ${innerHtml}
       .ej-etab-row{ padding:3px 0; }
     `);
   }
+  // En écran, .recap-table reste à sa largeur de contenu (évite des
+  // colonnes trop écartées sur une carte pleine largeur) ; à l'impression,
+  // on l'étire en revanche sur toute la largeur de la page.
+  const RECAP_PRINT_STYLE = `.effectif-card{ page-break-inside:avoid; } .recap-table{ width:100% !important; }`;
   document.getElementById("btn-export-recap-etab-pdf").addEventListener("click", ()=>{
     renderRecapEffectifsEtab();
     const container = document.getElementById("recap-effectifs-etab-container");
-    openPrintPreview(buildPrintDocument("District de Villeurbanne — Récap par établissement", container.innerHTML, `.effectif-card{ page-break-inside:avoid; }`));
+    openPrintPreview(buildPrintDocument("District de Villeurbanne — Récap par établissement", container.innerHTML, RECAP_PRINT_STYLE));
   });
   document.getElementById("btn-export-recap-activite-pdf").addEventListener("click", ()=>{
     renderRecapEffectifsActivite();
     const container = document.getElementById("recap-effectifs-activite-container");
-    openPrintPreview(buildPrintDocument("District de Villeurbanne — Récap par activité", container.innerHTML, `.effectif-card{ page-break-inside:avoid; }`));
+    openPrintPreview(buildPrintDocument("District de Villeurbanne — Récap par activité", container.innerHTML, RECAP_PRINT_STYLE));
   });
 
   // Export PDF du Calendrier : les largeurs de colonnes viennent du Sheet
