@@ -562,8 +562,12 @@
       </div>
       <div id="competitions-subtab-recap" class="comp-subtab-panel hidden">
         <p class="hint">Total des effectifs saisis dans « Effectifs par journée », par établissement et par activité, toutes journées confondues. La colonne « Déplacement » indique les élèves dont le lieu de compétition n'est pas leur établissement (besoin d'une carte de transport).</p>
-        <div class="actions" style="margin:0 0 10px;">
+        <div class="actions" style="margin:0 0 10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
           <button id="btn-export-recap-etab-pdf" class="secondary">📄 Export PDF</button>
+          <label style="display:flex; align-items:center; gap:6px; font-weight:600;">Exporter un établissement :
+            <select id="recap-etab-export-select"></select>
+          </label>
+          <button id="btn-export-recap-etab-one-pdf" class="secondary">📄 Exporter cet établissement</button>
         </div>
         <div id="recap-effectifs-etab-container"></div>
       </div>
@@ -5932,6 +5936,7 @@ ${innerHtml}
     if(!container) return;
     const data = recapEffectifsData();
     const etabNoms = Object.keys(data).sort((a,b)=>a.localeCompare(b,"fr",{sensitivity:"base"}));
+    populateRecapExportSelect("recap-etab-export-select", etabNoms);
     if(!etabNoms.length){
       container.innerHTML = '<p class="hint">Aucun effectif saisi pour le moment (sous-onglet « Effectifs par journée »).</p>';
       return;
@@ -6012,7 +6017,7 @@ ${innerHtml}
     if(!container) return;
     const data = recapEffectifsDataParActivite();
     const activites = Object.keys(data).sort((a,b)=>a.localeCompare(b,"fr",{sensitivity:"base"}));
-    populateRecapActiviteExportSelect(activites);
+    populateRecapExportSelect("recap-activite-export-select", activites);
     if(!activites.length){
       container.innerHTML = '<p class="hint">Aucun effectif saisi pour le moment (sous-onglet « Effectifs par journée »).</p>';
       return;
@@ -6107,7 +6112,23 @@ ${innerHtml}
   // En écran, .recap-table reste à sa largeur de contenu (évite des
   // colonnes trop écartées sur une carte pleine largeur) ; à l'impression,
   // on l'étire en revanche sur toute la largeur de la page.
-  const RECAP_PRINT_STYLE = `.effectif-card{ page-break-inside:avoid; } .recap-table{ width:100% !important; }`;
+  // À l'écran, .recap-table laisse chaque colonne s'élargir librement selon
+  // son contenu (white-space:nowrap sur .effectif-table), ce qui déborde du
+  // cadre imprimable dès qu'un nom d'établissement est long (la ligne est
+  // alors tronquée/coupée à droite plutôt que de passer à la ligne). En
+  // impression, on fige des largeurs en pourcentage (table-layout:fixed) et
+  // on autorise le retour à la ligne, pour que toutes les colonnes tiennent
+  // systématiquement sur la largeur de la page.
+  const RECAP_PRINT_STYLE = `
+    .effectif-card{ page-break-inside:avoid; }
+    .recap-table{ width:100% !important; table-layout:fixed; }
+    .recap-table th, .recap-table td{ white-space:normal !important; word-break:break-word; overflow-wrap:break-word; }
+    .recap-table th:nth-child(1), .recap-table td:nth-child(1){ width:16%; }
+    .recap-table th:nth-child(2), .recap-table td:nth-child(2){ width:27%; }
+    .recap-table th:nth-child(3), .recap-table td:nth-child(3){ width:27%; }
+    .recap-table th:nth-child(4), .recap-table td:nth-child(4){ width:15%; }
+    .recap-table th:nth-child(5), .recap-table td:nth-child(5){ width:15%; }
+  `;
   document.getElementById("btn-export-recap-etab-pdf").addEventListener("click", ()=>{
     renderRecapEffectifsEtab();
     const container = document.getElementById("recap-effectifs-etab-container");
@@ -6118,28 +6139,39 @@ ${innerHtml}
     const container = document.getElementById("recap-effectifs-activite-container");
     openPrintPreview(buildPrintDocument("District de Villeurbanne — Récap par activité", container.innerHTML, RECAP_PRINT_STYLE));
   });
-  // Liste déroulante permettant d'exporter une seule activité (plutôt que
-  // tout le récap) : repeuplée à chaque rendu, en conservant la sélection
-  // déjà faite quand l'activité existe toujours.
-  function populateRecapActiviteExportSelect(activites){
-    const select = document.getElementById("recap-activite-export-select");
+  // Liste déroulante permettant d'exporter une seule carte (établissement ou
+  // activité, selon l'écran) plutôt que tout le récap : repeuplée à chaque
+  // rendu, en conservant la sélection déjà faite quand l'entrée existe
+  // toujours.
+  function populateRecapExportSelect(selectId, items){
+    const select = document.getElementById(selectId);
     if(!select) return;
     const prevValue = select.value;
-    select.innerHTML = activites.map(act=>`<option value="${escapeAttr(act)}">${escapeHtml(act)}</option>`).join("");
-    if(activites.includes(prevValue)) select.value = prevValue;
+    select.innerHTML = items.map(v=>`<option value="${escapeAttr(v)}">${escapeHtml(v)}</option>`).join("");
+    if(items.includes(prevValue)) select.value = prevValue;
   }
-  document.getElementById("btn-export-recap-activite-one-pdf").addEventListener("click", ()=>{
-    const select = document.getElementById("recap-activite-export-select");
-    const act = select && select.value;
-    if(!act) return;
-    renderRecapEffectifsActivite();
-    const container = document.getElementById("recap-effectifs-activite-container");
+  // Repère la carte (.effectif-card) dont le titre (<h4>) correspond
+  // exactement au nom choisi dans la liste déroulante, et exporte seulement
+  // celle-ci.
+  function exportSingleRecapCard(containerId, selectId, title){
+    const select = document.getElementById(selectId);
+    const value = select && select.value;
+    if(!value) return;
+    const container = document.getElementById(containerId);
     const card = [...container.querySelectorAll(".effectif-card")].find(c=>{
       const h4 = c.querySelector("h4");
-      return h4 && h4.textContent === act;
+      return h4 && h4.textContent === value;
     });
     if(!card) return;
-    openPrintPreview(buildPrintDocument("District de Villeurbanne — " + act, card.outerHTML, RECAP_PRINT_STYLE));
+    openPrintPreview(buildPrintDocument(title + " — " + value, card.outerHTML, RECAP_PRINT_STYLE));
+  }
+  document.getElementById("btn-export-recap-etab-one-pdf").addEventListener("click", ()=>{
+    renderRecapEffectifsEtab();
+    exportSingleRecapCard("recap-effectifs-etab-container", "recap-etab-export-select", "District de Villeurbanne — Récap par établissement");
+  });
+  document.getElementById("btn-export-recap-activite-one-pdf").addEventListener("click", ()=>{
+    renderRecapEffectifsActivite();
+    exportSingleRecapCard("recap-effectifs-activite-container", "recap-activite-export-select", "District de Villeurbanne — Récap par activité");
   });
 
   // Export PDF du Calendrier : les largeurs de colonnes viennent du Sheet
