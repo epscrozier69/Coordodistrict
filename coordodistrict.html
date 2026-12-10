@@ -569,8 +569,12 @@
       </div>
       <div id="competitions-subtab-recap-activite" class="comp-subtab-panel hidden">
         <p class="hint">Total des effectifs saisis dans « Effectifs par journée », par activité : pour chaque activité, toutes les journées de compétition avec l'effectif de chaque établissement. La colonne « Déplacement » indique les élèves dont le lieu de compétition n'est pas leur établissement (besoin d'une carte de transport).</p>
-        <div class="actions" style="margin:0 0 10px;">
+        <div class="actions" style="margin:0 0 10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
           <button id="btn-export-recap-activite-pdf" class="secondary">📄 Export PDF</button>
+          <label style="display:flex; align-items:center; gap:6px; font-weight:600;">Exporter une activité :
+            <select id="recap-activite-export-select"></select>
+          </label>
+          <button id="btn-export-recap-activite-one-pdf" class="secondary">📄 Exporter cette activité</button>
         </div>
         <div id="recap-effectifs-activite-container"></div>
       </div>
@@ -5494,6 +5498,53 @@ ${innerHtml}
   // établissement y est déposé.
   let ejExtraLieux = {};
   function ejExtraLieuKey(dateKey, actKey){ return dateKey + "|" + actKey; }
+  // Établissements concernés par une activité à une date donnée : à la fois
+  // ceux déjà enregistrés avec une vraie saisie (effectif/photo/ajout manuel)
+  // ET ceux simplement suggérés (roster de secours / Organisation District
+  // Villeurbanne, croisés avec Effectifs prévisionnels par catégorie) qui
+  // n'ont encore aucune saisie. Factorisé ici pour que « Effectifs par
+  // journée » ET les deux récaps affichent exactement les mêmes
+  // établissements pour une journée/activité donnée — sinon un établissement
+  // seulement suggéré (jamais encore touché, donc jamais enregistré dans
+  // state.effectifsJournee) apparaissait dans le premier mais pas les autres.
+  function concernedEtabKeysForDateActivite(dateKey, actKey, cellText){
+    const saved = (state.effectifsJournee[dateKey] && state.effectifsJournee[dateKey][actKey]) || {};
+    const orgInfo = interdistrictInfoForCalActivite(actKey);
+    let suggestedEtabs = orgInfo.etabs.length ? orgInfo.etabs : candidateEtabsForCalActivite(actKey);
+    const catEtabs = etabsConcernesParCategorie(actKey, parseCalCategoryCodes(cellText));
+    if(catEtabs){
+      const catIds = new Set(catEtabs.map(e=>e.id));
+      suggestedEtabs = suggestedEtabs.filter(e=> catIds.has(e.id));
+      catEtabs.forEach(e=>{ if(!suggestedEtabs.some(x=>x.id===e.id)) suggestedEtabs.push(e); });
+    }
+    const suggestedIds = new Set(suggestedEtabs.map(e=>e.id));
+    const orgNameById = new Map(suggestedEtabs.map(e=>[e.id, e.nom]));
+    const rowKeys = new Set(Object.keys(saved).filter(k=>{
+      const e = saved[k];
+      if(e.excluded) return false;
+      const resolvable = !!getEtab(k) || orgNameById.has(k) || (!!e.etabNom && !looksLikeUid(e.etabNom));
+      if(!resolvable) return false;
+      if(suggestedIds.has(k) || e.manuallyAdded) return true;
+      return e.effectif != null || !!e.photoUrl;
+    }));
+    const etabNomFor = (k)=>{
+      if(saved[k] && saved[k].etabNom && !looksLikeUid(saved[k].etabNom)) return saved[k].etabNom;
+      const e = getEtab(k);
+      if(e) return e.nom;
+      if(orgNameById.has(k)) return orgNameById.get(k);
+      return (saved[k] && saved[k].etabNom) || k;
+    };
+    const existingNormNames = new Set([...rowKeys].map(k=>calActNormalize(etabNomFor(k))).filter(Boolean));
+    suggestedIds.forEach(id=>{
+      if(saved[id] && saved[id].excluded) return;
+      if(rowKeys.has(id)) return;
+      const norm = calActNormalize(etabNomFor(id));
+      if(norm && existingNormNames.has(norm)) return;
+      rowKeys.add(id);
+      if(norm) existingNormNames.add(norm);
+    });
+    return { saved, rowKeys, etabNomFor, suggestedIds };
+  }
   function renderEffectifsJourneeBody(){
     const container = document.getElementById("effectifs-journee-container");
     if(!container) return;
@@ -5507,82 +5558,15 @@ ${innerHtml}
     container.innerHTML = `<div class="effectifs-grid">` + activites.map((a,i)=>{
       const color = `var(--${PALETTE[i % PALETTE.length]})`;
       const actKey = a.header;
-      const saved = (state.effectifsJournee[dateKey] && state.effectifsJournee[dateKey][actKey]) || {};
-      // L'onglet Activités > Organisation District Villeurbanne sert ici de
-      // ROSTER DE SECOURS (qui joue cette activité sur la saison) quand
-      // Effectifs prévisionnels n'a pas encore de donnée par catégorie pour
-      // filtrer plus précisément (voir plus bas). Le LIEU d'accueil, lui,
-      // vient toujours du texte brut de la cellule du calendrier de CETTE
-      // journée précise — jamais de la répartition "saison" d'Organisation
-      // District Villeurbanne, qui ne reflète pas forcément qui reçoit ce
-      // jour-là (poules/lieux qui tournent d'une journée à l'autre) : en
-      // Futsal, les noms tout en MAJUSCULES désignent le lieu d'accueil ;
-      // pour les autres activités, le(s) nom(s) de lieu notés sur la cellule
-      // (en général un seul gymnase) font foi tels quels (voir
-      // parseLieuxCandidates).
-      const orgInfo = interdistrictInfoForCalActivite(actKey);
-      let suggestedEtabs = orgInfo.etabs.length ? orgInfo.etabs : candidateEtabsForCalActivite(actKey);
-      // Croisement avec Activités > Effectifs prévisionnels (compétition) :
-      // la ligne de catégorie(s) du calendrier (ex. "J1 MG", "Minimes
-      // filles") restreint la proposition aux seuls établissements ayant un
-      // effectif renseigné dans cette/ces catégorie(s) ce jour-là — sinon
-      // tout le roster "engagé sur la saison" remonterait, même les
-      // établissements qui ne jouent pas cette catégorie précise.
-      const catEtabs = etabsConcernesParCategorie(actKey, parseCalCategoryCodes(a.cellText));
-      if(catEtabs){
-        const catIds = new Set(catEtabs.map(e=>e.id));
-        suggestedEtabs = suggestedEtabs.filter(e=> catIds.has(e.id));
-        catEtabs.forEach(e=>{ if(!suggestedEtabs.some(x=>x.id===e.id)) suggestedEtabs.push(e); });
-      }
-      const suggestedIds = new Set(suggestedEtabs.map(e=>e.id));
-      // orgInfo.etabs inclut aussi bien les établissements du district que
-      // les établissements "hors district" (Organisation District
-      // Villeurbanne) : cette carte permet de résoudre le vrai nom de ces
-      // derniers, que getEtab() seul ne connaît pas (il ne regarde que
-      // state.etablissements).
-      const orgNameById = new Map(suggestedEtabs.map(e=>[e.id, e.nom]));
-      // Un établissement qui n'est plus suggéré (ex: pas/plus organisé pour
-      // cette activité dans Organisation District Villeurbanne) ne doit pas
-      // traîner indéfiniment ici une fois qu'il n'a plus rien à y faire —
-      // sauf s'il a été ajouté délibérément à la main (manuallyAdded), ou
-      // s'il porte déjà une vraie saisie (effectif ou photo) : dans ces deux
-      // cas on ne le fait jamais disparaître silencieusement, sinon un
-      // établissement tout juste ajouté manuellement (pas encore rempli, et
-      // par définition absent de la suggestion automatique) disparaîtrait
-      // aussitôt. On écarte aussi par sécurité toute clé illisible (résidu
-      // d'un ancien bug : ni un vrai établissement, ni une entrée manuelle
-      // nommée), qui s'afficherait sinon comme un faux établissement au nom
-      // technique incompréhensible.
-      const rowKeys = new Set(Object.keys(saved).filter(k=>{
-        const e = saved[k];
-        if(e.excluded) return false;
-        const resolvable = !!getEtab(k) || orgNameById.has(k) || (!!e.etabNom && !looksLikeUid(e.etabNom));
-        if(!resolvable) return false;
-        if(suggestedIds.has(k) || e.manuallyAdded) return true;
-        return e.effectif != null || !!e.photoUrl;
-      }));
-      const etabNomFor = (k)=>{
-        if(saved[k] && saved[k].etabNom && !looksLikeUid(saved[k].etabNom)) return saved[k].etabNom;
-        const e = getEtab(k);
-        if(e) return e.nom;
-        if(orgNameById.has(k)) return orgNameById.get(k);
-        return (saved[k] && saved[k].etabNom) || k;
-      };
-      // Un établissement déjà représenté par une AUTRE clé (ex: une ligne
-      // ajoutée manuellement, ou enregistrée sous un ancien id) ne doit pas
-      // aussi apparaître via sa suggestion automatique : sinon, tant que
-      // cette 2e ligne (vide, en rouge) n'est jamais remplie ni retirée, elle
-      // réapparaît silencieusement à chaque ouverture de l'application, en
-      // double de la ligne déjà renseignée sous le même nom.
-      const existingNormNames = new Set([...rowKeys].map(k=>calActNormalize(etabNomFor(k))).filter(Boolean));
-      suggestedIds.forEach(id=>{
-        if(saved[id] && saved[id].excluded) return;
-        if(rowKeys.has(id)) return;
-        const norm = calActNormalize(etabNomFor(id));
-        if(norm && existingNormNames.has(norm)) return;
-        rowKeys.add(id);
-        if(norm) existingNormNames.add(norm);
-      });
+      // Le LIEU d'accueil, lui, vient toujours du texte brut de la cellule du
+      // calendrier de CETTE journée précise — jamais de la répartition
+      // "saison" d'Organisation District Villeurbanne, qui ne reflète pas
+      // forcément qui reçoit ce jour-là (poules/lieux qui tournent d'une
+      // journée à l'autre) : en Futsal, les noms tout en MAJUSCULES désignent
+      // le lieu d'accueil ; pour les autres activités, le(s) nom(s) de lieu
+      // notés sur la cellule (en général un seul gymnase) font foi tels quels
+      // (voir parseLieuxCandidates).
+      const { saved, rowKeys, etabNomFor, suggestedIds } = concernedEtabKeysForDateActivite(dateKey, actKey, a.cellText);
       // Lieux détectés dans le texte de la cellule du calendrier de cette
       // journée (toujours consultés, quelle que soit l'activité — voir
       // parseLieuxCandidates : MAJUSCULES = lieu d'accueil en Futsal, nom
@@ -5903,18 +5887,20 @@ ${innerHtml}
     Object.keys(state.effectifsJournee).forEach(dateKey=>{
       const byAct = state.effectifsJournee[dateKey];
       Object.keys(byAct).forEach(actKey=>{
-        Object.values(byAct[actKey]).forEach(entry=>{
-          // Un établissement présent dans « Effectifs par journée » (non
-          // retiré) doit apparaître dans le récap même si son effectif n'a
-          // pas encore été saisi — affiché "?" (voir rendu) plutôt
-          // qu'absent, pour que l'oubli reste visible au lieu de disparaître
-          // silencieusement.
-          if(entry.excluded) return;
-          const nom = entry.etabNom || "?";
+        const cellText = getCellText(dateKey, actKey);
+        // Mêmes établissements concernés que dans « Effectifs par journée »
+        // (saisis ET simplement suggérés), pas seulement ceux déjà
+        // enregistrés : un établissement suggéré mais jamais encore touché
+        // n'a pas de ligne dans state.effectifsJournee et disparaîtrait sinon
+        // silencieusement du récap.
+        const { saved, rowKeys, etabNomFor } = concernedEtabKeysForDateActivite(dateKey, actKey, cellText);
+        rowKeys.forEach(k=>{
+          const entry = saved[k] || { effectif: null, lieu: "" };
+          const nom = etabNomFor(k) || "?";
           if(!parEtab[nom]) parEtab[nom] = { rows: [], total: 0, totalAway: 0 };
           let lieu = entry.lieu || "";
           if(!lieu){
-            const cellLieux = parseLieuxCandidates(getCellText(dateKey, actKey), actKey);
+            const cellLieux = parseLieuxCandidates(cellText, actKey);
             if(cellLieux.length === 1) lieu = cellLieux[0];
           }
           // Une entrée déjà enregistrée peut porter un lieu saisi avant
@@ -5926,7 +5912,7 @@ ${innerHtml}
           const away = !!lieu && !lieuMatchesEtabNom(lieu, nom);
           const effectif = entry.effectif; // null = pas encore saisi ("?" au rendu)
           const effectifNum = Number(effectif) || 0;
-          const titre = calTitreCompetition(getCellText(dateKey, actKey));
+          const titre = calTitreCompetition(cellText);
           parEtab[nom].rows.push({ date: dateKey, activite: actKey, titre, lieu, effectif, away });
           parEtab[nom].total += effectifNum;
           if(away) parEtab[nom].totalAway += effectifNum;
@@ -5989,20 +5975,22 @@ ${innerHtml}
     Object.keys(state.effectifsJournee).forEach(dateKey=>{
       const byAct = state.effectifsJournee[dateKey];
       Object.keys(byAct).forEach(actKey=>{
-        Object.values(byAct[actKey]).forEach(entry=>{
-          if(entry.excluded) return;
-          const nom = entry.etabNom || "?";
-          if(!parActivite[actKey]) parActivite[actKey] = { rows: [], total: 0, totalAway: 0 };
+        const cellText = getCellText(dateKey, actKey);
+        const { saved, rowKeys, etabNomFor } = concernedEtabKeysForDateActivite(dateKey, actKey, cellText);
+        if(!parActivite[actKey]) parActivite[actKey] = { rows: [], total: 0, totalAway: 0 };
+        rowKeys.forEach(k=>{
+          const entry = saved[k] || { effectif: null, lieu: "" };
+          const nom = etabNomFor(k) || "?";
           let lieu = entry.lieu || "";
           if(!lieu){
-            const cellLieux = parseLieuxCandidates(getCellText(dateKey, actKey), actKey);
+            const cellLieux = parseLieuxCandidates(cellText, actKey);
             if(cellLieux.length === 1) lieu = cellLieux[0];
           }
           lieu = resolveCalEtabAlias(lieu);
           const away = !!lieu && !lieuMatchesEtabNom(lieu, nom);
           const effectif = entry.effectif; // null = pas encore saisi ("?" au rendu)
           const effectifNum = Number(effectif) || 0;
-          const titre = calTitreCompetition(getCellText(dateKey, actKey));
+          const titre = calTitreCompetition(cellText);
           parActivite[actKey].rows.push({ date: dateKey, etabNom: nom, titre, lieu, effectif, away });
           parActivite[actKey].total += effectifNum;
           if(away) parActivite[actKey].totalAway += effectifNum;
@@ -6024,6 +6012,7 @@ ${innerHtml}
     if(!container) return;
     const data = recapEffectifsDataParActivite();
     const activites = Object.keys(data).sort((a,b)=>a.localeCompare(b,"fr",{sensitivity:"base"}));
+    populateRecapActiviteExportSelect(activites);
     if(!activites.length){
       container.innerHTML = '<p class="hint">Aucun effectif saisi pour le moment (sous-onglet « Effectifs par journée »).</p>';
       return;
@@ -6128,6 +6117,29 @@ ${innerHtml}
     renderRecapEffectifsActivite();
     const container = document.getElementById("recap-effectifs-activite-container");
     openPrintPreview(buildPrintDocument("District de Villeurbanne — Récap par activité", container.innerHTML, RECAP_PRINT_STYLE));
+  });
+  // Liste déroulante permettant d'exporter une seule activité (plutôt que
+  // tout le récap) : repeuplée à chaque rendu, en conservant la sélection
+  // déjà faite quand l'activité existe toujours.
+  function populateRecapActiviteExportSelect(activites){
+    const select = document.getElementById("recap-activite-export-select");
+    if(!select) return;
+    const prevValue = select.value;
+    select.innerHTML = activites.map(act=>`<option value="${escapeAttr(act)}">${escapeHtml(act)}</option>`).join("");
+    if(activites.includes(prevValue)) select.value = prevValue;
+  }
+  document.getElementById("btn-export-recap-activite-one-pdf").addEventListener("click", ()=>{
+    const select = document.getElementById("recap-activite-export-select");
+    const act = select && select.value;
+    if(!act) return;
+    renderRecapEffectifsActivite();
+    const container = document.getElementById("recap-effectifs-activite-container");
+    const card = [...container.querySelectorAll(".effectif-card")].find(c=>{
+      const h4 = c.querySelector("h4");
+      return h4 && h4.textContent === act;
+    });
+    if(!card) return;
+    openPrintPreview(buildPrintDocument("District de Villeurbanne — " + act, card.outerHTML, RECAP_PRINT_STYLE));
   });
 
   // Export PDF du Calendrier : les largeurs de colonnes viennent du Sheet
