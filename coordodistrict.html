@@ -548,6 +548,7 @@
       <div class="ag-tabs" id="competitions-subtabs">
         <button type="button" class="ag-tab-btn active" data-comp-subtab="effectifs">🧮 Effectifs par journée</button>
         <button type="button" class="ag-tab-btn" data-comp-subtab="recap">📊 Récap par établissement</button>
+        <button type="button" class="ag-tab-btn" data-comp-subtab="recap-activite">📊 Récap par activité</button>
       </div>
       <div id="competitions-subtab-effectifs" class="comp-subtab-panel">
         <p class="hint">Choisissez une journée de compétition : les activités inscrites ce jour-là sur le calendrier sont proposées, avec les établissements déjà engagés dans chaque activité. Saisissez l'effectif emmené, ou joignez une photo (ex: liste papier) si vous n'avez pas le temps de compter tout de suite — vous pourrez ensuite me montrer cette photo dans une conversation pour que je saisisse les chiffres à votre place.</p>
@@ -557,6 +558,10 @@
       <div id="competitions-subtab-recap" class="comp-subtab-panel hidden">
         <p class="hint">Total des effectifs saisis dans « Effectifs par journée », par établissement et par activité, toutes journées confondues. La colonne « Déplacement » indique les élèves dont le lieu de compétition n'est pas leur établissement (besoin d'une carte de transport).</p>
         <div id="recap-effectifs-etab-container"></div>
+      </div>
+      <div id="competitions-subtab-recap-activite" class="comp-subtab-panel hidden">
+        <p class="hint">Total des effectifs saisis dans « Effectifs par journée », par activité : pour chaque activité, toutes les journées de compétition avec l'effectif de chaque établissement. La colonne « Déplacement » indique les élèves dont le lieu de compétition n'est pas leur établissement (besoin d'une carte de transport).</p>
+        <div id="recap-effectifs-activite-container"></div>
       </div>
     </div>
 
@@ -2249,6 +2254,7 @@
       document.getElementById("competitions-subtab-"+btn.dataset.compSubtab).classList.remove("hidden");
       if(btn.dataset.compSubtab === "effectifs") renderEffectifsJournee();
       if(btn.dataset.compSubtab === "recap") renderRecapEffectifsEtab();
+      if(btn.dataset.compSubtab === "recap-activite") renderRecapEffectifsActivite();
     });
   });
 
@@ -5897,6 +5903,75 @@ ${innerHtml}
           </div>
           <table class="effectif-table recap-table">
             <thead><tr><th>Date</th><th>Activité</th><th>Lieu</th><th>Effectif</th><th>Déplacement</th></tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>`;
+    }).join("") + `</div>`;
+  }
+
+  // Même principe que recapEffectifsData, mais groupé par activité plutôt
+  // que par établissement : pour chaque activité, toutes les journées de
+  // compétition avec l'effectif de chaque établissement engagé ce jour-là.
+  function recapEffectifsDataParActivite(){
+    const parActivite = {}; // activité -> { rows:[{date,etabNom,lieu,effectif,away}], total, totalAway }
+    const cellTextCache = {};
+    const getCellText = (dateKey, actKey)=>{
+      if(!cellTextCache[dateKey]){
+        const m = new Map();
+        calendrierActivitesForDate(dateKey).forEach(a=> m.set(a.header, a.cellText));
+        cellTextCache[dateKey] = m;
+      }
+      return cellTextCache[dateKey].get(actKey) || "";
+    };
+    Object.keys(state.effectifsJournee).forEach(dateKey=>{
+      const byAct = state.effectifsJournee[dateKey];
+      Object.keys(byAct).forEach(actKey=>{
+        Object.values(byAct[actKey]).forEach(entry=>{
+          if(entry.excluded || entry.effectif == null) return;
+          const nom = entry.etabNom || "?";
+          if(!parActivite[actKey]) parActivite[actKey] = { rows: [], total: 0, totalAway: 0 };
+          let lieu = entry.lieu || "";
+          if(!lieu){
+            const cellLieux = parseLieuxCandidates(getCellText(dateKey, actKey), actKey);
+            if(cellLieux.length === 1) lieu = cellLieux[0];
+          }
+          const away = !!lieu && !lieuMatchesEtabNom(lieu, nom);
+          const effectif = Number(entry.effectif) || 0;
+          parActivite[actKey].rows.push({ date: dateKey, etabNom: nom, lieu, effectif, away });
+          parActivite[actKey].total += effectif;
+          if(away) parActivite[actKey].totalAway += effectif;
+        });
+      });
+    });
+    Object.values(parActivite).forEach(a=>{
+      a.rows.sort((r1,r2)=>{
+        const k = calDateSortKey(r1.date).localeCompare(calDateSortKey(r2.date));
+        return k !== 0 ? k : r1.etabNom.localeCompare(r2.etabNom, "fr", {sensitivity:"base"});
+      });
+    });
+    return parActivite;
+  }
+  function renderRecapEffectifsActivite(){
+    const container = document.getElementById("recap-effectifs-activite-container");
+    if(!container) return;
+    const data = recapEffectifsDataParActivite();
+    const activites = Object.keys(data).sort((a,b)=>a.localeCompare(b,"fr",{sensitivity:"base"}));
+    if(!activites.length){
+      container.innerHTML = '<p class="hint">Aucun effectif saisi pour le moment (sous-onglet « Effectifs par journée »).</p>';
+      return;
+    }
+    container.innerHTML = `<div class="recap-etab-list">` + activites.map((act,i)=>{
+      const color = `var(--${PALETTE[i % PALETTE.length]})`;
+      const { rows, total, totalAway } = data[act];
+      const rowsHtml = rows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.etabNom)}</td><td>${escapeHtml(r.lieu)}</td><td>${r.effectif}</td><td>${r.away?r.effectif:""}</td></tr>`).join("");
+      return `
+        <div class="effectif-card">
+          <div class="effectif-card-head recap-card-head" style="background:${color};">
+            <h4>${escapeHtml(act)}</h4>
+            <span class="count">Total : ${total} — Déplacement : ${totalAway}</span>
+          </div>
+          <table class="effectif-table recap-table">
+            <thead><tr><th>Date</th><th>Établissement</th><th>Lieu</th><th>Effectif</th><th>Déplacement</th></tr></thead>
             <tbody>${rowsHtml}</tbody>
           </table>
         </div>`;
