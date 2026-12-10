@@ -99,6 +99,11 @@
   .recap-table th:last-child, .recap-table td:last-child{ padding-right:0; }
   .recap-table th:nth-child(4), .recap-table td:nth-child(4),
   .recap-table th:nth-child(5), .recap-table td:nth-child(5){ text-align:right; }
+  /* Dans le récap par activité, les lignes fusionnées (Date/Lieu en
+     rowspan) n'ont pas toujours 5 cellules : l'alignement par position de
+     colonne (nth-child) tombe alors sur la mauvaise cellule. Les colonnes
+     Effectif/Déplacement y sont donc marquées explicitement. */
+  .recap-table td.recap-num{ text-align:right; }
   .recap-card-head{ justify-content:flex-start !important; }
   .recap-card-head .count{ margin-left:4px; }
   .ej-etab-row{ display:flex; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid var(--border); flex-wrap:wrap; }
@@ -6006,6 +6011,8 @@ ${innerHtml}
           let lj = li;
           while(lj < dj && rows[lj].lieu === lieu) lj++;
           const lieuCount = lj - li;
+          const lieuTotal = rows.slice(li, lj).reduce((s,r)=> s + (r.effectif||0), 0);
+          const lieuLabel = lieu ? `${lieu} — ${lieuTotal}` : `${lieuTotal}`;
           let firstInLieu = true;
           for(let k=li;k<lj;k++){
             const r = rows[k];
@@ -6016,10 +6023,10 @@ ${innerHtml}
               firstInDate = false;
             }
             if(firstInLieu){
-              tr += `<td rowspan="${lieuCount}">${escapeHtml(lieu)}</td>`;
+              tr += `<td rowspan="${lieuCount}">${escapeHtml(lieuLabel)}</td>`;
               firstInLieu = false;
             }
-            tr += `<td>${escapeHtml(r.etabNom)}</td><td>${r.effectif}</td><td>${r.away?r.effectif:""}</td></tr>`;
+            tr += `<td>${escapeHtml(r.etabNom)}</td><td class="recap-num">${r.effectif}</td><td class="recap-num">${r.away?r.effectif:""}</td></tr>`;
             htmlRows.push(tr);
           }
           li = lj;
