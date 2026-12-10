@@ -557,15 +557,21 @@
       </div>
       <div id="competitions-subtab-effectifs" class="comp-subtab-panel">
         <p class="hint">Choisissez une journée de compétition : les activités inscrites ce jour-là sur le calendrier sont proposées, avec les établissements déjà engagés dans chaque activité. Saisissez l'effectif emmené, ou joignez une photo (ex: liste papier) si vous n'avez pas le temps de compter tout de suite — vous pourrez ensuite me montrer cette photo dans une conversation pour que je saisisse les chiffres à votre place.</p>
-        <div id="effectifs-journee-select-row" style="margin:10px 0 14px;"></div>
+        <div id="effectifs-journee-select-row" style="margin:10px 0 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;"></div>
         <div id="effectifs-journee-container"></div>
       </div>
       <div id="competitions-subtab-recap" class="comp-subtab-panel hidden">
         <p class="hint">Total des effectifs saisis dans « Effectifs par journée », par établissement et par activité, toutes journées confondues. La colonne « Déplacement » indique les élèves dont le lieu de compétition n'est pas leur établissement (besoin d'une carte de transport).</p>
+        <div class="actions" style="margin:0 0 10px;">
+          <button id="btn-export-recap-etab-pdf" class="secondary">📄 Export PDF</button>
+        </div>
         <div id="recap-effectifs-etab-container"></div>
       </div>
       <div id="competitions-subtab-recap-activite" class="comp-subtab-panel hidden">
         <p class="hint">Total des effectifs saisis dans « Effectifs par journée », par activité : pour chaque activité, toutes les journées de compétition avec l'effectif de chaque établissement. La colonne « Déplacement » indique les élèves dont le lieu de compétition n'est pas leur établissement (besoin d'une carte de transport).</p>
+        <div class="actions" style="margin:0 0 10px;">
+          <button id="btn-export-recap-activite-pdf" class="secondary">📄 Export PDF</button>
+        </div>
         <div id="recap-effectifs-activite-container"></div>
       </div>
     </div>
@@ -5441,10 +5447,14 @@ ${innerHtml}
     }
     row.innerHTML = `<label style="font-weight:600;">Journée : <select id="effectifs-journee-date-select">` +
       dates.map(d=>`<option value="${escapeAttr(d)}" ${d===selectedJourneeDate?"selected":""}>${escapeHtml(d)}</option>`).join("") +
-      `</select></label>`;
+      `</select></label>` +
+      `<button type="button" id="btn-export-effectifs-journee-pdf" class="secondary">📄 Export PDF</button>`;
     document.getElementById("effectifs-journee-date-select").addEventListener("change", function(){
       selectedJourneeDate = this.value;
       renderEffectifsJourneeBody();
+    });
+    document.getElementById("btn-export-effectifs-journee-pdf").addEventListener("click", ()=>{
+      openPrintPreview(buildEffectifsJourneePrintHtml());
     });
   }
   function ejEtabRowInnerHtml(dateKey, actKey, etabKey, etabNom, wasSuggested){
@@ -6078,6 +6088,43 @@ ${innerHtml}
         </div>`;
     }).join("") + `</div>`;
   }
+
+  // Export PDF de « Effectifs par journée », « Récap par établissement » et
+  // « Récap par activité » : on reprend tel quel le contenu déjà affiché à
+  // l'écran (mêmes couleurs de carte, même mise en forme), pour ne jamais
+  // faire diverger le PDF de ce que l'utilisatrice voit. buildPrintDocument
+  // réinjecte la feuille de style de la page (background, couleurs de
+  // bandeau...) et force leur impression (print-color-adjust:exact).
+  function buildEffectifsJourneePrintHtml(){
+    const container = document.getElementById("effectifs-journee-container");
+    const clone = container.cloneNode(true);
+    // Les éléments interactifs (saisie, glisser-déposer, ajout/retrait,
+    // photo) n'ont pas de sens sur papier : on les retire, et on remplace
+    // chaque champ d'effectif par sa valeur telle qu'affichée à l'écran
+    // ("?" si rien saisi, comme dans les récaps).
+    clone.querySelectorAll("input[data-ej-effectif]").forEach(input=>{
+      const span = document.createElement("span");
+      span.style.fontWeight = "700";
+      span.textContent = input.value !== "" ? input.value : "?";
+      input.replaceWith(span);
+    });
+    clone.querySelectorAll(".icon-btn, [data-ej-add-lieu], .ej-add-row, [data-ej-drag-handle], .ej-lieu-empty").forEach(el=>el.remove());
+    const dateLabel = selectedJourneeDate ? " — " + selectedJourneeDate : "";
+    return buildPrintDocument("District de Villeurbanne — Effectifs par journée" + dateLabel, clone.innerHTML, `
+      .effectif-card{ page-break-inside:avoid; }
+      .ej-etab-row{ padding:3px 0; }
+    `);
+  }
+  document.getElementById("btn-export-recap-etab-pdf").addEventListener("click", ()=>{
+    renderRecapEffectifsEtab();
+    const container = document.getElementById("recap-effectifs-etab-container");
+    openPrintPreview(buildPrintDocument("District de Villeurbanne — Récap par établissement", container.innerHTML, `.effectif-card{ page-break-inside:avoid; }`));
+  });
+  document.getElementById("btn-export-recap-activite-pdf").addEventListener("click", ()=>{
+    renderRecapEffectifsActivite();
+    const container = document.getElementById("recap-effectifs-activite-container");
+    openPrintPreview(buildPrintDocument("District de Villeurbanne — Récap par activité", container.innerHTML, `.effectif-card{ page-break-inside:avoid; }`));
+  });
 
   // Export PDF du Calendrier : les largeurs de colonnes viennent du Sheet
   // (pensées pour un écran large) et dépasseraient une page A4 portrait si
