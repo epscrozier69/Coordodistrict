@@ -5218,7 +5218,8 @@ ${innerHtml}
   // même lieu (et non comptées séparément).
   const CALENDRIER_ETAB_RENOMMES = {
     "tonkin": "Collège du cinéma Bertrand Tavernier",
-    "cusset": "Piscine E. Gagnaire"
+    "cusset": "Piscine E. Gagnaire",
+    "gratte ciel morice leroux": "Morice Leroux"
   };
   function resolveCalEtabAlias(raw){
     const key = calActNormalize(raw);
@@ -5263,7 +5264,14 @@ ${innerHtml}
     const clusters = [];
     const keyOf = (s)=> calActNormalize(s);
     const findCluster = (key)=> key ? clusters.find(c=> c.key===key || c.key.includes(key) || key.includes(c.key)) : null;
-    (rawList||[]).forEach(raw=>{
+    (rawList||[]).forEach(rawIn=>{
+      // Une forme explicitement listée dans CALENDRIER_ETAB_RENOMMES fait
+      // toujours foi : sans ça, le lieu affiché pour un même endroit
+      // pouvait changer d'une journée à l'autre selon que la forme longue
+      // ou courte avait été détectée/saisie ce jour-là (le repli "le plus
+      // long gagne" ci-dessous n'est qu'un filet de secours pour les paires
+      // non encore listées dans cette table).
+      const raw = resolveCalEtabAlias(rawIn);
       const key = keyOf(raw);
       if(!key) return;
       const cluster = findCluster(key);
@@ -5271,8 +5279,8 @@ ${innerHtml}
       else if(raw.length > cluster.label.length){ cluster.label = raw; cluster.key = key; }
     });
     return (raw)=>{
-      const cluster = findCluster(keyOf(raw));
-      return cluster ? cluster.label : raw;
+      const cluster = findCluster(keyOf(resolveCalEtabAlias(raw)));
+      return cluster ? cluster.label : resolveCalEtabAlias(raw);
     };
   }
   // Pour les sports collectifs (Futsal, Basket, Hand, Volley, Rugby,
@@ -5890,6 +5898,12 @@ ${innerHtml}
             const cellLieux = parseLieuxCandidates(getCellText(dateKey, actKey), actKey);
             if(cellLieux.length === 1) lieu = cellLieux[0];
           }
+          // Une entrée déjà enregistrée peut porter un lieu saisi avant
+          // qu'un alias (CALENDRIER_ETAB_RENOMMES) n'existe pour lui, ou
+          // sous une autre forme que celle affichée récemment pour le même
+          // endroit : on la résout systématiquement à l'affichage, pour ne
+          // jamais afficher deux formes différentes du même lieu.
+          lieu = resolveCalEtabAlias(lieu);
           const away = !!lieu && !lieuMatchesEtabNom(lieu, nom);
           const effectif = Number(entry.effectif) || 0;
           const titre = calTitreCompetition(getCellText(dateKey, actKey));
@@ -5964,6 +5978,7 @@ ${innerHtml}
             const cellLieux = parseLieuxCandidates(getCellText(dateKey, actKey), actKey);
             if(cellLieux.length === 1) lieu = cellLieux[0];
           }
+          lieu = resolveCalEtabAlias(lieu);
           const away = !!lieu && !lieuMatchesEtabNom(lieu, nom);
           const effectif = Number(entry.effectif) || 0;
           const titre = calTitreCompetition(getCellText(dateKey, actKey));
