@@ -5219,6 +5219,15 @@ ${innerHtml}
     const key = calActNormalize(raw);
     return CALENDRIER_ETAB_RENOMMES[key] || raw;
   }
+  // Le "titre" d'une journée de compétition pour une activité donnée est la
+  // 1re ligne de la cellule du calendrier (ex. "J1 MG / BF", "J1 Minimes
+  // filles") quand elle est distincte des lignes de lieu qui suivent — une
+  // cellule à une seule ligne décrit déjà le lieu lui-même (voir
+  // parseLieuxCandidates) et n'a donc pas de titre de journée séparé.
+  function calTitreCompetition(cellText){
+    const lines = (cellText||"").split(/\n/).map(l=>l.trim()).filter(Boolean);
+    return lines.length > 1 ? lines[0] : "";
+  }
   function parseLieuxCandidates(cellText, headerText){
     const lines = (cellText||"").split(/\n/).map(l=>l.trim()).filter(Boolean);
     // Une cellule à une seule ligne qui ne se contente pas de répéter le nom
@@ -5864,7 +5873,8 @@ ${innerHtml}
           }
           const away = !!lieu && !lieuMatchesEtabNom(lieu, nom);
           const effectif = Number(entry.effectif) || 0;
-          parEtab[nom].rows.push({ date: dateKey, activite: actKey, lieu, effectif, away });
+          const titre = calTitreCompetition(getCellText(dateKey, actKey));
+          parEtab[nom].rows.push({ date: dateKey, activite: actKey, titre, lieu, effectif, away });
           parEtab[nom].total += effectif;
           if(away) parEtab[nom].totalAway += effectif;
         });
@@ -5894,7 +5904,7 @@ ${innerHtml}
     container.innerHTML = `<div class="recap-etab-list">` + etabNoms.map((nom,i)=>{
       const color = `var(--${PALETTE[i % PALETTE.length]})`;
       const { rows, total, totalAway } = data[nom];
-      const rowsHtml = rows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.activite)}</td><td>${escapeHtml(r.lieu)}</td><td>${r.effectif}</td><td>${r.away?r.effectif:""}</td></tr>`).join("");
+      const rowsHtml = rows.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.activite)}${r.titre?` — ${escapeHtml(r.titre)}`:""}</td><td>${escapeHtml(r.lieu)}</td><td>${r.effectif}</td><td>${r.away?r.effectif:""}</td></tr>`).join("");
       return `
         <div class="effectif-card">
           <div class="effectif-card-head recap-card-head" style="background:${color};">
@@ -5937,7 +5947,8 @@ ${innerHtml}
           }
           const away = !!lieu && !lieuMatchesEtabNom(lieu, nom);
           const effectif = Number(entry.effectif) || 0;
-          parActivite[actKey].rows.push({ date: dateKey, etabNom: nom, lieu, effectif, away });
+          const titre = calTitreCompetition(getCellText(dateKey, actKey));
+          parActivite[actKey].rows.push({ date: dateKey, etabNom: nom, titre, lieu, effectif, away });
           parActivite[actKey].total += effectif;
           if(away) parActivite[actKey].totalAway += effectif;
         });
@@ -5986,7 +5997,8 @@ ${innerHtml}
             const r = rows[k];
             let tr = "<tr>";
             if(firstInDate){
-              tr += `<td rowspan="${dateCount}">${escapeHtml(date)}</td>`;
+              const dateLabel = r.titre ? `${date} — ${r.titre}` : date;
+              tr += `<td rowspan="${dateCount}">${escapeHtml(dateLabel)}</td>`;
               firstInDate = false;
             }
             if(firstInLieu){
