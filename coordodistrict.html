@@ -5538,7 +5538,6 @@ ${innerHtml}
         if(suggestedIds.has(k) || e.manuallyAdded) return true;
         return e.effectif != null || !!e.photoUrl;
       }));
-      suggestedIds.forEach(id=>{ if(!(saved[id] && saved[id].excluded)) rowKeys.add(id); });
       const etabNomFor = (k)=>{
         if(saved[k] && saved[k].etabNom && !looksLikeUid(saved[k].etabNom)) return saved[k].etabNom;
         const e = getEtab(k);
@@ -5546,6 +5545,21 @@ ${innerHtml}
         if(orgNameById.has(k)) return orgNameById.get(k);
         return (saved[k] && saved[k].etabNom) || k;
       };
+      // Un établissement déjà représenté par une AUTRE clé (ex: une ligne
+      // ajoutée manuellement, ou enregistrée sous un ancien id) ne doit pas
+      // aussi apparaître via sa suggestion automatique : sinon, tant que
+      // cette 2e ligne (vide, en rouge) n'est jamais remplie ni retirée, elle
+      // réapparaît silencieusement à chaque ouverture de l'application, en
+      // double de la ligne déjà renseignée sous le même nom.
+      const existingNormNames = new Set([...rowKeys].map(k=>calActNormalize(etabNomFor(k))).filter(Boolean));
+      suggestedIds.forEach(id=>{
+        if(saved[id] && saved[id].excluded) return;
+        if(rowKeys.has(id)) return;
+        const norm = calActNormalize(etabNomFor(id));
+        if(norm && existingNormNames.has(norm)) return;
+        rowKeys.add(id);
+        if(norm) existingNormNames.add(norm);
+      });
       // Lieux détectés dans le texte de la cellule du calendrier de cette
       // journée (toujours consultés, quelle que soit l'activité — voir
       // parseLieuxCandidates : MAJUSCULES = lieu d'accueil en Futsal, nom
