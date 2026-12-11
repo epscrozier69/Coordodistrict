@@ -6280,8 +6280,17 @@ ${innerHtml}
     const localTime = state.lastModified ? new Date(state.lastModified).getTime() : 0;
     const remoteTime = remote.lastModified ? new Date(remote.lastModified).getTime() : 0;
     if(remoteTime >= localTime){
+      // Le serveur peut sembler "plus récent" sans pour autant connaître une
+      // saisie faite ici il y a quelques secondes (ex: import Annuaire/
+      // Calendrier automatique qui tourne côté serveur indépendamment de
+      // l'utilisatrice, ou envoi local pas encore abouti) : on fusionne
+      // l'ancien état local dans le nouveau plutôt que de l'écraser en bloc,
+      // sinon une exclusion ou saisie toute récente (ex: retrait d'un
+      // établissement dans Effectifs par journée) disparaissait aussitôt.
+      const previousLocal = state;
       migrateEtablissements(remote.etablissements);
       state = migrateStocks(remote);
+      mergeEffectifsFromRemote(previousLocal);
       cacheStateLocally();
       renderAll();
     } else {
@@ -6308,8 +6317,13 @@ ${innerHtml}
         const localTime = state.lastModified ? new Date(state.lastModified).getTime() : 0;
         const remoteTime = remote.lastModified ? new Date(remote.lastModified).getTime() : 0;
         if(remoteTime > localTime){
+          // Même garde-fou que pour le fetch de lancement (voir ce commentaire) :
+          // on fusionne l'ancien état local avant de l'écraser, pour ne jamais
+          // perdre une saisie toute récente pas encore confirmée envoyée.
+          const previousLocal = state;
           migrateEtablissements(remote.etablissements);
           state = migrateStocks(remote);
+          mergeEffectifsFromRemote(previousLocal);
           cacheStateLocally();
           renderAll();
         } else if(localTime > remoteTime && !syncInFlight){
