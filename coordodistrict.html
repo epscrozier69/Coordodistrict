@@ -1378,6 +1378,7 @@
     if(!parsed.activiteReferents) parsed.activiteReferents = {};
     if(!parsed.activiteEffectifsManuels) parsed.activiteEffectifsManuels = {};
     if(!parsed.deletedManualRowIds) parsed.deletedManualRowIds = [];
+    if(!parsed.deletedEffectifsJourneeRowIds) parsed.deletedEffectifsJourneeRowIds = [];
     if(!parsed.lieuxCarte) parsed.lieuxCarte = [];
     if(!parsed.effectifsJournee) parsed.effectifsJournee = {};
     cleanupBogusEffectifLieux(parsed.effectifsJournee, parsed.etablissements, parsed.interdistrict);
@@ -1670,6 +1671,18 @@
     // compétition (onglet Activités > Compétitions) : chaque journée/activité/
     // établissement est fusionné de façon additive, sans jamais écraser une
     // saisie déjà présente localement.
+    // Tombstones (même principe que deletedManualRowIds ci-dessus) : un
+    // établissement ajouté manuellement puis retiré pour de bon (bouton ✕,
+    // voir removeEffectifJourneeEntry) n'existe plus dans
+    // state.effectifsJournee, donc la fusion additive ci-dessous le
+    // reprenait depuis le serveur à chaque sauvegarde — la suppression ne
+    // "tenait" jamais.
+    if(!state.deletedEffectifsJourneeRowIds) state.deletedEffectifsJourneeRowIds = [];
+    if(remote.deletedEffectifsJourneeRowIds){
+      const knownEj = new Set(state.deletedEffectifsJourneeRowIds);
+      remote.deletedEffectifsJourneeRowIds.forEach(id=>{ if(!knownEj.has(id)){ knownEj.add(id); state.deletedEffectifsJourneeRowIds.push(id); } });
+    }
+    const deletedEjIds = new Set(state.deletedEffectifsJourneeRowIds);
     if(remote.effectifsJournee){
       if(!state.effectifsJournee) state.effectifsJournee = {};
       Object.keys(remote.effectifsJournee).forEach(dateKey=>{
@@ -1677,6 +1690,7 @@
         Object.keys(remote.effectifsJournee[dateKey]).forEach(actKey=>{
           if(!state.effectifsJournee[dateKey][actKey]) state.effectifsJournee[dateKey][actKey] = {};
           Object.keys(remote.effectifsJournee[dateKey][actKey]).forEach(etabKey=>{
+            if(deletedEjIds.has(ejRowTombstoneKey(dateKey, actKey, etabKey))) return;
             if(!state.effectifsJournee[dateKey][actKey][etabKey]){
               state.effectifsJournee[dateKey][actKey][etabKey] = remote.effectifsJournee[dateKey][actKey][etabKey];
             }
@@ -5436,6 +5450,12 @@ ${innerHtml}
     }
     return state.effectifsJournee[dateKey][actKey][etabKey];
   }
+  // Clé composite utilisée pour mémoriser, dans deletedEffectifsJourneeRowIds,
+  // qu'une ligne a été supprimée pour de bon (voir mergeEffectifsFromRemote) —
+  // sans ça, la fusion additive avec le serveur la recréait aussitôt au
+  // prochain envoi, croyant qu'il s'agissait d'une saisie faite ailleurs
+  // jamais encore récupérée ici.
+  function ejRowTombstoneKey(dateKey, actKey, etabKey){ return dateKey + "|" + actKey + "|" + etabKey; }
   // Un établissement "suggéré" (engagé dans l'activité sur la saison) qu'on
   // retire pour cette journée précise doit rester retiré au prochain rendu :
   // on le marque donc "excluded" plutôt que de supprimer l'entrée, sinon il
@@ -5448,6 +5468,9 @@ ${innerHtml}
       entry.excluded = true; entry.effectif = null; entry.photoUrl = ""; entry.photoFileId = "";
     } else {
       delete state.effectifsJournee[dateKey][actKey][etabKey];
+      if(!state.deletedEffectifsJourneeRowIds) state.deletedEffectifsJourneeRowIds = [];
+      const tombstone = ejRowTombstoneKey(dateKey, actKey, etabKey);
+      if(!state.deletedEffectifsJourneeRowIds.includes(tombstone)) state.deletedEffectifsJourneeRowIds.push(tombstone);
     }
   }
   let selectedJourneeDate = "";
