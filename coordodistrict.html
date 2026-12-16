@@ -1776,20 +1776,33 @@
     if(syncInFlight){ syncPending = true; return; }
     syncInFlight = true;
     setSyncStatus("Synchronisation en cours…");
-    fetchRemoteState().then(remote=>{
-      if(!remote){
+    fetchRemoteStateRaw().then(r=>{
+      if(!r.reachable){
         // Impossible de vérifier l'état serveur avant d'envoyer (hors ligne,
-        // serveur injoignable, réponse invalide) : on N'ENVOIE PAS l'état
-        // local tel quel. Sans cette protection, cet envoi écraserait sur le
-        // serveur des données saisies sur un autre appareil et jamais encore
-        // rechargées ici (ex: effectifs par activité ou par journée d'un
-        // collègue) — ce qui a déjà effacé de vraies données par le passé.
-        // Le rafraîchissement périodique (toutes les 60s) retentera l'envoi
-        // tant que les modifications locales ne sont pas confirmées envoyées.
+        // serveur injoignable) : on N'ENVOIE PAS l'état local tel quel. Sans
+        // cette protection, cet envoi écraserait sur le serveur des données
+        // saisies sur un autre appareil et jamais encore rechargées ici (ex:
+        // effectifs par activité ou par journée d'un collègue) — ce qui a
+        // déjà effacé de vraies données par le passé. Le rafraîchissement
+        // périodique (toutes les 60s) retentera l'envoi tant que les
+        // modifications locales ne sont pas confirmées envoyées.
         setSyncStatus("Hors ligne ou serveur injoignable : modifications conservées localement, seront envoyées dès que possible.");
         return null;
       }
-      mergeEffectifsFromRemote(remote);
+      if(isValidRemoteState(r.json)){
+        mergeEffectifsFromRemote(r.json);
+      } else if(!isValidRemoteState(state)){
+        setSyncStatus("Serveur et données locales invalides : synchronisation impossible.");
+        return null;
+      }
+      // Si le serveur a répondu mais avec un état structurellement vide/
+      // invalide (incident d'écriture côté serveur, voir Code.gs), on ne
+      // fusionne pas dessus (il n'y a rien à fusionner) mais on envoie quand
+      // même l'état local — qui vient d'être validé non-vide — pour réparer
+      // le serveur. Contrairement au cas "injoignable" ci-dessus, ne rien
+      // envoyer ici bloquerait la réparation pour tous les appareils
+      // indéfiniment : chacun attendrait indéfiniment un serveur valide qui
+      // ne peut être rendu valide que par un envoi.
       cacheStateLocally();
       return fetch(SYNC_URL, {
         method: "POST",
@@ -1812,15 +1825,26 @@
       });
   }
 
-  function fetchRemoteState(){
-    if(!SYNC_URL) return Promise.resolve(null);
+  // Distingue "serveur injoignable / erreur réseau" (reachable:false, on ne
+  // sait rien de l'état réel) de "le serveur a répondu mais son contenu est
+  // structurellement invalide/vide" (reachable:true, json invalide) :
+  // pushRemoteState doit réagir différemment à ces deux cas (voir plus bas) —
+  // incident du 2026-12-15 où un envoi vide avait figé le fichier serveur, et
+  // où aucun appareil ne pouvait plus le réparer car ce cas était traité
+  // comme "injoignable", donc jamais renvoyé.
+  function fetchRemoteStateRaw(){
+    if(!SYNC_URL) return Promise.resolve({ reachable:false, json:null });
     // Le paramètre "_" ci-dessous évite qu'une réponse mise en cache par
     // l'infrastructure Google soit servie à la place des données à jour.
     const url = SYNC_URL + (SYNC_URL.includes("?") ? "&" : "?")
       + "token=" + encodeURIComponent(SYNC_TOKEN) + "&_=" + Date.now();
     return fetch(url, { cache: "no-store" }).then(r=>r.json())
-      .then(json => isValidRemoteState(json) ? json : null)
-      .catch(()=> null);
+      .then(json => ({ reachable:true, json }))
+      .catch(()=> ({ reachable:false, json:null }));
+  }
+
+  function fetchRemoteState(){
+    return fetchRemoteStateRaw().then(r => isValidRemoteState(r.json) ? r.json : null);
   }
 
   function cacheStateLocally(){
