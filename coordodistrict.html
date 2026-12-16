@@ -6324,9 +6324,20 @@ ${innerHtml}
   if(NOSYNC){
     setSyncStatus("Mode hors-synchro (?nosync=1) : données locales affichées sans contact avec le serveur.");
   } else {
-  fetchRemoteState().then(remote=>{
-    if(!remote) return;
+  fetchRemoteStateRaw().then(r=>{
+    if(!r.reachable) return;
     setSyncDayNumFromSuccess();
+    if(!isValidRemoteState(r.json)){
+      // Le serveur a répondu mais son état est structurellement vide/invalide
+      // (voir pushRemoteState) : seul un envoi peut le réparer, ce qui ne se
+      // déclenchait auparavant qu'après une saisie/sauvegarde — jamais au
+      // seul lancement de l'application (incident du 2026-12-15 où rouvrir
+      // l'app sur un appareil ayant pourtant de bonnes données ne suffisait
+      // pas à réparer le serveur).
+      pushRemoteState();
+      return;
+    }
+    const remote = r.json;
     const localTime = state.lastModified ? new Date(state.lastModified).getTime() : 0;
     const remoteTime = remote.lastModified ? new Date(remote.lastModified).getTime() : 0;
     if(remoteTime >= localTime){
@@ -6361,9 +6372,17 @@ ${innerHtml}
   // fait uniquement via saveState().
   if(SYNC_URL && !NOSYNC){
     setInterval(()=>{
-      fetchRemoteState().then(remote=>{
-        if(!remote) return;
+      fetchRemoteStateRaw().then(r=>{
+        if(!r.reachable) return;
         setSyncDayNumFromSuccess();
+        if(!isValidRemoteState(r.json)){
+          // Même garde-fou que pour le fetch de lancement (voir ce commentaire) :
+          // réparer automatiquement un serveur invalide sans attendre une
+          // saisie de l'utilisatrice.
+          if(!syncInFlight) pushRemoteState();
+          return;
+        }
+        const remote = r.json;
         const localTime = state.lastModified ? new Date(state.lastModified).getTime() : 0;
         const remoteTime = remote.lastModified ? new Date(remote.lastModified).getTime() : 0;
         if(remoteTime > localTime){
