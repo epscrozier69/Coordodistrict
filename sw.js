@@ -18,8 +18,17 @@ const PRECACHE_URLS = [
 ];
 
 self.addEventListener("install", (event) => {
+  // { cache: "reload" } ci-dessous : sans ça, ces requêtes peuvent être
+  // servies par le cache HTTP du navigateur (ex: GitHub Pages renvoie un
+  // Cache-Control de plusieurs minutes) au lieu d'aller chercher la version
+  // tout juste publiée — ce qui a déjà bloqué une mise à jour (incident du
+  // 2026-12-16 : nouvelle version de sw.js bien détectée et installée, mais
+  // avec un contenu encore ancien pré-mis en cache).
   event.waitUntil(
-    caches.open(CACHE_VERSION).then((cache) => cache.addAll(PRECACHE_URLS))
+    caches.open(CACHE_VERSION).then((cache) =>
+      Promise.all(PRECACHE_URLS.map((u) =>
+        fetch(u, { cache: "reload" }).then((r) => r.ok && cache.put(u, r)).catch(() => {})))
+    )
   );
   self.skipWaiting();
 });
@@ -42,7 +51,7 @@ self.addEventListener("fetch", (event) => {
 
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: "no-store" })
         .then((res) => {
           caches.open(CACHE_VERSION).then((cache) => cache.put(req, res.clone()));
           return res;
