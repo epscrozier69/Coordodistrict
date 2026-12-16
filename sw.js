@@ -1,6 +1,8 @@
-const CACHE_VERSION = "coordodistrict-v3";
+importScripts("./version.js");
+const CACHE_VERSION = "coordodistrict-" + (self.APP_VERSION || "v3");
 const PRECACHE_URLS = [
   "./coordodistrict.html",
+  "./version.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

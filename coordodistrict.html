@@ -7,6 +7,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#2b3a67">
 <link rel="apple-touch-icon" href="./icons/icon-192.png">
+<script src="./version.js"></script>
 <script src="./vendor/exceljs.min.js"></script>
 <link rel="stylesheet" href="./vendor/leaflet.css">
 <script src="./vendor/leaflet.js"></script>
@@ -463,6 +464,7 @@
   <div class="topbar-badges">
     <span class="sync-daynum-badge" id="header-last-modified-info" title="Dernière modification des données (identique sur tous les appareils une fois synchronisés)"></span>
     <span class="sync-daynum-badge" id="sync-daynum-info" title="Numéro de la synchronisation du jour (propre à cet appareil)"></span>
+    <span class="sync-daynum-badge" id="app-version-badge" title="Version de l'application (date de la dernière mise à jour publiée sur GitHub)"></span>
   </div>
   <nav class="tabs">
     <button class="tab-btn active" data-tab="profs">Annuaire</button>
@@ -6386,12 +6388,39 @@ ${innerHtml}
       });
     }, 60000);
   }
+
+  const appVersionBadge = document.getElementById("app-version-badge");
+  if(appVersionBadge) appVersionBadge.textContent = self.APP_VERSION ? ("v. " + self.APP_VERSION) : "";
+  try{
+    if(sessionStorage.getItem("coordodistrict_updated")){
+      sessionStorage.removeItem("coordodistrict_updated");
+      showToast("Application mise à jour : version " + (self.APP_VERSION || ""));
+    }
+  }catch(e){}
 })();
 </script>
 <script>
   if("serviceWorker" in navigator){
     window.addEventListener("load", ()=>{
-      navigator.serviceWorker.register("./sw.js").catch(()=>{ /* hors ligne au premier lancement : pas bloquant */ });
+      // Si une nouvelle version du service worker prend le contrôle (mise à
+      // jour publiée sur GitHub), on recharge la page pour l'appliquer — mais
+      // pas lors de la toute première installation (rien de "nouveau" à
+      // annoncer). Le message de confirmation est affiché après rechargement
+      // par le script principal (voir sessionStorage "coordodistrict_updated").
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloading = false;
+      navigator.serviceWorker.addEventListener("controllerchange", ()=>{
+        if(!hadController || reloading) return;
+        reloading = true;
+        try{ sessionStorage.setItem("coordodistrict_updated", "1"); }catch(e){}
+        location.reload();
+      });
+      navigator.serviceWorker.register("./sw.js").then(reg=>{
+        reg.update().catch(()=>{});
+        document.addEventListener("visibilitychange", ()=>{
+          if(!document.hidden) reg.update().catch(()=>{});
+        });
+      }).catch(()=>{ /* hors ligne au premier lancement : pas bloquant */ });
     });
   }
 </script>
