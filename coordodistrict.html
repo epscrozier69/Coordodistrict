@@ -5259,30 +5259,36 @@ ${innerHtml}
       </div>
       <div class="form-row"><label>Date de l'événement (facultatif)</label><input type="date" id="divers-edit-date" value="${escapeAttr(current.date||"")}"></div>
       <div class="form-row"><label>Notes</label><textarea id="divers-edit-notes" rows="4" style="width:100%;">${escapeHtml(current.notes||"")}</textarea></div>
-      <div class="panel-header" style="margin-top:14px;">
-        <h2 style="font-size:1.05rem;">Établissements</h2>
-        <p class="hint" style="width:100%; margin:0;">Cliquer sur la réponse fait défiler : Pas de réponse → Oui → Non → Pas de réponse.</p>
+      <p class="hint" style="margin:14px 0 0;">Cliquer sur la réponse fait défiler : Pas de réponse → Oui → Non → Pas de réponse.</p>
+      <div style="display:flex; gap:24px; flex-wrap:wrap; align-items:flex-start; margin-top:6px;">
+        <div>
+          <div class="panel-header" style="margin-top:0;">
+            <h2 style="font-size:1.05rem;">Établissements</h2>
+          </div>
+          <div class="table-wrap" style="overflow-x:visible; display:inline-block;">
+            <table class="table-compact">
+              <colgroup><col style="width:260px;"><col style="width:160px;"></colgroup>
+              <thead><tr><th style="background:var(--c1);">Établissement</th><th style="background:var(--c6);">Réponse</th></tr></thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <div class="panel-header" style="margin-top:0;">
+            <h2 style="font-size:1.05rem;">Récapitulatif — intéressés (${interessesEtabs.length})</h2>
+          </div>
+          ${interessesEtabs.length ? `
+          <div class="table-wrap" style="overflow-x:visible; display:inline-block;">
+            <table class="table-compact">
+              <colgroup><col style="width:260px;"></colgroup>
+              <thead><tr><th style="background:var(--c6);">Établissement intéressé</th></tr></thead>
+              <tbody>${interessesEtabs.map(e=>`<tr><td><span class="etab-dot" style="background:${etabColorVar(e)}"></span><strong>${escapeHtml(etabShort(e))}</strong></td></tr>`).join("")}</tbody>
+            </table>
+          </div>
+          ` : `<p class="hint">Aucun établissement intéressé pour le moment.</p>`}
+          ${nonIntEtabs.length ? `<p class="hint" style="margin-top:10px;"><strong>${nonIntEtabs.length}</strong> établissement(s) ayant répondu non : ${escapeHtml(nonIntEtabs.map(e=>etabShort(e)).join(", "))}.</p>` : ""}
+        </div>
       </div>
-      <div class="table-wrap" style="overflow-x:visible; display:inline-block;">
-        <table class="table-compact">
-          <colgroup><col style="width:260px;"><col style="width:160px;"></colgroup>
-          <thead><tr><th style="background:var(--c1);">Établissement</th><th style="background:var(--c6);">Réponse</th></tr></thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      </div>
-      <div class="panel-header" style="margin-top:16px;">
-        <h2 style="font-size:1.05rem;">Récapitulatif — établissements intéressés (${interessesEtabs.length})</h2>
-      </div>
-      ${interessesEtabs.length ? `
-      <div class="table-wrap" style="overflow-x:visible; display:inline-block;">
-        <table class="table-compact">
-          <colgroup><col style="width:260px;"></colgroup>
-          <thead><tr><th style="background:var(--c6);">Établissement intéressé</th></tr></thead>
-          <tbody>${interessesEtabs.map(e=>`<tr><td><span class="etab-dot" style="background:${etabColorVar(e)}"></span><strong>${escapeHtml(etabShort(e))}</strong></td></tr>`).join("")}</tbody>
-        </table>
-      </div>
-      ` : `<p class="hint">Aucun établissement intéressé pour le moment.</p>`}
-      ${nonIntEtabs.length ? `<p class="hint" style="margin-top:10px;"><strong>${nonIntEtabs.length}</strong> établissement(s) ayant répondu non : ${escapeHtml(nonIntEtabs.map(e=>etabShort(e)).join(", "))}.</p>` : ""}
     `;
 
     document.getElementById("btn-divers-renommer").addEventListener("click", ()=>{
