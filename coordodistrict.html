@@ -560,6 +560,7 @@
       </div>
       <div class="ag-tabs" id="competitions-subtabs">
         <button type="button" class="ag-tab-btn active" data-comp-subtab="effectifs">🧮 Effectifs par journée</button>
+        <button type="button" class="ag-tab-btn" data-comp-subtab="bilan-equipes">📋 Bilan équipes par activités</button>
         <button type="button" class="ag-tab-btn" data-comp-subtab="recap">📊 Récap par établissement</button>
         <button type="button" class="ag-tab-btn" data-comp-subtab="recap-activite">📊 Récap par activité</button>
       </div>
@@ -567,6 +568,10 @@
         <p class="hint">Choisissez une journée de compétition : les activités inscrites ce jour-là sur le calendrier sont proposées, avec les établissements déjà engagés dans chaque activité. Saisissez l'effectif emmené, ou joignez une photo (ex: liste papier) si vous n'avez pas le temps de compter tout de suite — vous pourrez ensuite me montrer cette photo dans une conversation pour que je saisisse les chiffres à votre place.</p>
         <div id="effectifs-journee-select-row" style="margin:10px 0 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;"></div>
         <div id="effectifs-journee-container"></div>
+      </div>
+      <div id="competitions-subtab-bilan-equipes" class="comp-subtab-panel hidden">
+        <p class="hint">Pour chaque activité, saisissez le nombre d'équipes engagées par catégorie, en établissement et en section sportive.</p>
+        <div id="bilan-equipes-container"></div>
       </div>
       <div id="competitions-subtab-recap" class="comp-subtab-panel hidden">
         <p class="hint">Total des effectifs saisis dans « Effectifs par journée », par établissement et par activité, toutes journées confondues. La colonne « Déplacement » indique les élèves dont le lieu de compétition n'est pas leur établissement (besoin d'une carte de transport).</p>
@@ -1408,6 +1413,7 @@
     });
     if(!parsed.interdistrict) parsed.interdistrict = {};
     if(!parsed.activiteEffectifs) parsed.activiteEffectifs = {};
+    if(!parsed.bilanEquipes) parsed.bilanEquipes = {};
     if(!parsed.activiteReferents) parsed.activiteReferents = {};
     if(!parsed.activiteEffectifsManuels) parsed.activiteEffectifsManuels = {};
     if(!parsed.deletedManualRowIds) parsed.deletedManualRowIds = [];
@@ -2373,6 +2379,7 @@
       btn.classList.add("active");
       document.getElementById("competitions-subtab-"+btn.dataset.compSubtab).classList.remove("hidden");
       if(btn.dataset.compSubtab === "effectifs") renderEffectifsJournee();
+      if(btn.dataset.compSubtab === "bilan-equipes") renderBilanEquipes();
       if(btn.dataset.compSubtab === "recap") renderRecapEffectifsEtab();
       if(btn.dataset.compSubtab === "recap-activite") renderRecapEffectifsActivite();
     });
@@ -6083,6 +6090,71 @@ ${innerHtml}
     }
     ejDragState = null;
     renderEffectifsJourneeBody();
+  }
+  // ---------- BILAN ÉQUIPES PAR ACTIVITÉS ----------
+  // state.bilanEquipes : { [activité]: { BF:{etablissement,section}, BG:{...}, MF:{...}, MG:{...} } }
+  // Saisie globale par activité (nombre d'équipes engagées), distincte des
+  // effectifs par établissement saisis dans "Effectifs prévisionnels".
+  function ensureBilanEquipesEntry(act){
+    if(!state.bilanEquipes) state.bilanEquipes = {};
+    if(!state.bilanEquipes[act]) state.bilanEquipes[act] = {};
+    EFFECTIF_CATEGORIES.forEach(cat=>{
+      if(!state.bilanEquipes[act][cat]) state.bilanEquipes[act][cat] = { etablissement:0, section:0 };
+    });
+    return state.bilanEquipes[act];
+  }
+  function renderBilanEquipes(){
+    const container = document.getElementById("bilan-equipes-container");
+    if(!container) return;
+    const allActKeys = [...ACTIVITES.filter(act => act !== "Autres"), ...autresTextsFor("competition")];
+    const activitesConcernees = allActKeys.filter(act => competitionEtabsAny(act).length > 0);
+    if(!activitesConcernees.length){
+      container.innerHTML = `<p class="hint">Aucune activité en compétition pour le moment.</p>`;
+      return;
+    }
+    const totals = {};
+    EFFECTIF_CATEGORIES.forEach(cat=>{ totals[cat] = { etablissement:0, section:0 }; });
+    const rowsHtml = activitesConcernees.map(act=>{
+      const entry = ensureBilanEquipesEntry(act);
+      let rowTotal = 0;
+      const cells = EFFECTIF_CATEGORIES.map(cat=>{
+        const c = entry[cat];
+        totals[cat].etablissement += Number(c.etablissement) || 0;
+        totals[cat].section += Number(c.section) || 0;
+        rowTotal += (Number(c.etablissement) || 0) + (Number(c.section) || 0);
+        return `
+          <td><input type="number" min="0" value="${c.etablissement || ""}" data-bilan-eq data-act="${escapeAttr(act)}" data-cat="${cat}" data-field="etablissement"></td>
+          <td><input type="number" min="0" value="${c.section || ""}" data-bilan-eq data-act="${escapeAttr(act)}" data-cat="${cat}" data-field="section"></td>
+        `;
+      }).join("");
+      return `<tr><td><strong>${escapeHtml(act)}</strong></td>${cells}<td class="bilan-eq-total">${rowTotal || ""}</td></tr>`;
+    }).join("");
+    const grandTotal = EFFECTIF_CATEGORIES.reduce((s,cat)=> s + totals[cat].etablissement + totals[cat].section, 0);
+    const catHeaders = EFFECTIF_CATEGORIES.map(cat=>`<th colspan="2">${cat}</th>`).join("");
+    const catSubHeaders = EFFECTIF_CATEGORIES.map(cat=>
+      `<th>Établissement${totals[cat].etablissement ? ` (${totals[cat].etablissement})` : ""}</th>`
+      + `<th>Section sportive${totals[cat].section ? ` (${totals[cat].section})` : ""}</th>`
+    ).join("");
+    const footerCells = EFFECTIF_CATEGORIES.map(cat=>`<td>${(totals[cat].etablissement + totals[cat].section) || ""}</td><td></td>`).join("");
+    container.innerHTML = `
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th rowspan="2">Activité</th>${catHeaders}<th rowspan="2">Total</th></tr>
+            <tr>${catSubHeaders}</tr>
+          </thead>
+          <tbody>${rowsHtml}<tr><td><strong>Total général</strong></td>${footerCells}<td><strong>${grandTotal || ""}</strong></td></tr></tbody>
+        </table>
+      </div>
+    `;
+    container.querySelectorAll("[data-bilan-eq]").forEach(input=>{
+      input.addEventListener("change", ()=>{
+        const entry = ensureBilanEquipesEntry(input.dataset.act);
+        entry[input.dataset.cat][input.dataset.field] = Math.max(0, parseInt(input.value, 10) || 0);
+        saveState();
+        renderBilanEquipes();
+      });
+    });
   }
   function renderEffectifsJournee(){
     renderEffectifsJourneeSelect();
