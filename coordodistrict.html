@@ -439,6 +439,9 @@
   .divers-reponse-btn{ padding:6px 14px; border-radius:20px; border:1px solid var(--border); background:#fff; font-size:.8rem; cursor:pointer; color:var(--muted); }
   .divers-reponse-btn.is-oui{ background:#eaf6ee; border-color:#3f9a5c; color:#3f9a5c; font-weight:700; }
   .divers-reponse-btn.is-non{ background:#fbe1e1; border-color:#c0392b; color:#c0392b; font-weight:700; }
+  .table-compact{ width:auto; min-width:0; }
+  .table-compact th, .table-compact td{ padding:5px 10px; }
+  .table-compact td input[type=number]{ padding:4px 2px; text-align:center; }
   .modal-footer{ display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
   .photo-row{ display:flex; align-items:center; gap:12px; }
   .photo-preview{
@@ -5260,14 +5263,26 @@ ${innerHtml}
         <h2 style="font-size:1.05rem;">Établissements</h2>
         <p class="hint" style="width:100%; margin:0;">Cliquer sur la réponse fait défiler : Pas de réponse → Oui → Non → Pas de réponse.</p>
       </div>
-      <div class="table-wrap">
-        <table>
+      <div class="table-wrap" style="overflow-x:visible; display:inline-block;">
+        <table class="table-compact">
+          <colgroup><col style="width:260px;"><col style="width:160px;"></colgroup>
           <thead><tr><th style="background:var(--c1);">Établissement</th><th style="background:var(--c6);">Réponse</th></tr></thead>
           <tbody>${rowsHtml}</tbody>
         </table>
       </div>
-      <p class="hint" style="margin-top:10px;"><strong>${interessesEtabs.length}</strong> établissement(s) intéressé(s)${interessesEtabs.length ? " : " + escapeHtml(interessesEtabs.map(e=>etabShort(e)).join(", ")) : ""}.</p>
-      ${nonIntEtabs.length ? `<p class="hint"><strong>${nonIntEtabs.length}</strong> établissement(s) ayant répondu non : ${escapeHtml(nonIntEtabs.map(e=>etabShort(e)).join(", "))}.</p>` : ""}
+      <div class="panel-header" style="margin-top:16px;">
+        <h2 style="font-size:1.05rem;">Récapitulatif — établissements intéressés (${interessesEtabs.length})</h2>
+      </div>
+      ${interessesEtabs.length ? `
+      <div class="table-wrap" style="overflow-x:visible; display:inline-block;">
+        <table class="table-compact">
+          <colgroup><col style="width:260px;"></colgroup>
+          <thead><tr><th style="background:var(--c6);">Établissement intéressé</th></tr></thead>
+          <tbody>${interessesEtabs.map(e=>`<tr><td><span class="etab-dot" style="background:${etabColorVar(e)}"></span><strong>${escapeHtml(etabShort(e))}</strong></td></tr>`).join("")}</tbody>
+        </table>
+      </div>
+      ` : `<p class="hint">Aucun établissement intéressé pour le moment.</p>`}
+      ${nonIntEtabs.length ? `<p class="hint" style="margin-top:10px;"><strong>${nonIntEtabs.length}</strong> établissement(s) ayant répondu non : ${escapeHtml(nonIntEtabs.map(e=>etabShort(e)).join(", "))}.</p>` : ""}
     `;
 
     document.getElementById("btn-divers-renommer").addEventListener("click", ()=>{
@@ -6178,7 +6193,8 @@ ${innerHtml}
       return;
     }
     const totals = computeBilanEquipesTotals(activitesConcernees);
-    container.innerHTML = BILAN_EQUIPES_TYPES.map((type,i)=>{
+    const colgroupHtml = `<colgroup><col style="width:130px;">${EFFECTIF_CATEGORIES.map(()=>'<col style="width:52px;">').join("")}<col style="width:52px;"></colgroup>`;
+    container.innerHTML = `<div style="display:flex; gap:24px; flex-wrap:wrap; align-items:flex-start;">` + BILAN_EQUIPES_TYPES.map(type=>{
       const rowsHtml = activitesConcernees.map(act=>{
         const entry = ensureBilanEquipesEntry(act);
         let rowTotal = 0;
@@ -6193,17 +6209,20 @@ ${innerHtml}
       const catHeaders = EFFECTIF_CATEGORIES.map(cat=>`<th style="background:var(--${BILAN_EQUIPES_CAT_COLORS[cat]});">${cat}${totals[cat][type.field] ? ` (${totals[cat][type.field]})` : ""}</th>`).join("");
       const footerCells = EFFECTIF_CATEGORIES.map(cat=>`<td>${totals[cat][type.field] || ""}</td>`).join("");
       return `
-        <div class="panel-header" style="margin-top:${i===0?0:18}px;">
-          <h2 style="font-size:1.05rem;">${type.label}</h2>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th style="background:var(--c1);">Activité</th>${catHeaders}<th style="background:var(--c4);">Total</th></tr></thead>
-            <tbody>${rowsHtml}<tr><td><strong>Total général</strong></td>${footerCells}<td><strong>${grandTotal || ""}</strong></td></tr></tbody>
-          </table>
+        <div>
+          <div class="panel-header" style="margin-top:0;">
+            <h2 style="font-size:1.05rem;">${type.label}</h2>
+          </div>
+          <div class="table-wrap" style="display:inline-block; overflow-x:visible;">
+            <table class="table-compact">
+              ${colgroupHtml}
+              <thead><tr><th style="background:var(--c1);">Activité</th>${catHeaders}<th style="background:var(--c4);">Total</th></tr></thead>
+              <tbody>${rowsHtml}<tr><td><strong>Total général</strong></td>${footerCells}<td><strong>${grandTotal || ""}</strong></td></tr></tbody>
+            </table>
+          </div>
         </div>
       `;
-    }).join("");
+    }).join("") + `</div>`;
     container.querySelectorAll("[data-bilan-eq]").forEach(input=>{
       input.addEventListener("change", ()=>{
         const entry = ensureBilanEquipesEntry(input.dataset.act);
