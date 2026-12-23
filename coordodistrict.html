@@ -1438,6 +1438,7 @@
     if(!parsed.activiteEffectifsManuels) parsed.activiteEffectifsManuels = {};
     if(!parsed.deletedManualRowIds) parsed.deletedManualRowIds = [];
     if(!parsed.deletedEffectifsJourneeRowIds) parsed.deletedEffectifsJourneeRowIds = [];
+    if(!parsed.deletedEtabRowIds) parsed.deletedEtabRowIds = [];
     if(!parsed.lieuxCarte) parsed.lieuxCarte = [];
     if(!parsed.effectifsJournee) parsed.effectifsJournee = {};
     cleanupBogusEffectifLieux(parsed.effectifsJournee, parsed.etablissements, parsed.interdistrict);
@@ -1851,15 +1852,27 @@
     // Par établissement (cartes TCL, récompenses) : les établissements
     // eux-mêmes sont déjà appariés 1-1 par id (contrairement aux cas
     // exceptionnels de rattrapage par nom gérés ponctuellement ailleurs).
+    // Tombstone (même principe que deletedManualRowIds) : une demande ou une
+    // distribution (cartes TCL ou récompenses) supprimée sur un appareil
+    // n'existe plus dans ces 4 listes localement, donc la fusion additive
+    // ci-dessous la reprenait depuis le serveur à chaque synchronisation —
+    // la suppression ne "tenait" jamais.
+    if(!state.deletedEtabRowIds) state.deletedEtabRowIds = [];
+    if(remote.deletedEtabRowIds){
+      const knownEtabRows = new Set(state.deletedEtabRowIds);
+      remote.deletedEtabRowIds.forEach(id=>{ if(!knownEtabRows.has(id)){ knownEtabRows.add(id); state.deletedEtabRowIds.push(id); } });
+    }
+    const deletedEtabRowIds = new Set(state.deletedEtabRowIds);
+    const filterDeletedEtabRows = arr => (arr||[]).filter(x => x && !deletedEtabRowIds.has(x.id));
     if(Array.isArray(remote.etablissements)){
       const localEtabById = new Map(state.etablissements.map(e=>[e.id, e]));
       remote.etablissements.forEach(re=>{
         const le = localEtabById.get(re.id);
         if(!le) return;
-        le.cartesDemandes = mergeArrayById(le.cartesDemandes, re.cartesDemandes);
-        le.cartes = mergeArrayById(le.cartes, re.cartes);
-        le.recompensesDemandes = mergeArrayById(le.recompensesDemandes, re.recompensesDemandes);
-        le.recompenses = mergeArrayById(le.recompenses, re.recompenses);
+        le.cartesDemandes = mergeArrayById(le.cartesDemandes, filterDeletedEtabRows(re.cartesDemandes));
+        le.cartes = mergeArrayById(le.cartes, filterDeletedEtabRows(re.cartes));
+        le.recompensesDemandes = mergeArrayById(le.recompensesDemandes, filterDeletedEtabRows(re.recompensesDemandes));
+        le.recompenses = mergeArrayById(le.recompenses, filterDeletedEtabRows(re.recompenses));
       });
     }
   }
@@ -1989,6 +2002,15 @@
     }, 300);
   }
   function getEtab(id){ return state.etablissements.find(e => e.id === id); }
+  // Tombstone pour les 4 listes par établissement (cartesDemandes, cartes,
+  // recompensesDemandes, recompenses) : voir le commentaire dans
+  // mergeEffectifsFromRemote. À appeler à chaque suppression d'une ligne de
+  // ces listes, en plus du filter() qui la retire localement.
+  function markEtabRowDeleted(id){
+    if(!id) return;
+    if(!state.deletedEtabRowIds) state.deletedEtabRowIds = [];
+    if(!state.deletedEtabRowIds.includes(id)) state.deletedEtabRowIds.push(id);
+  }
   function getProf(etab, profId){ return etab.profs.find(p => p.id === profId); }
   function getAllProfs(){
     const list = [];
@@ -3517,6 +3539,7 @@
     tbody.querySelectorAll("[data-del-carte]").forEach(btn=>{
       btn.addEventListener("click", ()=>{
         const etab = getEtab(btn.dataset.etabCarte);
+        markEtabRowDeleted(btn.dataset.delCarte);
         etab.cartes = etab.cartes.filter(c=>c.id!==btn.dataset.delCarte);
         saveState(); renderAll();
       });
@@ -3527,6 +3550,7 @@
     tbody.querySelectorAll("[data-del-demande-carte]").forEach(btn=>{
       btn.addEventListener("click", ()=>{
         const etab = getEtab(btn.dataset.etabDemandeCarte);
+        markEtabRowDeleted(btn.dataset.delDemandeCarte);
         etab.cartesDemandes = etab.cartesDemandes.filter(c=>c.id!==btn.dataset.delDemandeCarte);
         saveState(); renderAll();
       });
@@ -3734,6 +3758,7 @@
     tbody.querySelectorAll("[data-del-recompense]").forEach(btn=>{
       btn.addEventListener("click", ()=>{
         const etab = getEtab(btn.dataset.etabRecompense);
+        markEtabRowDeleted(btn.dataset.delRecompense);
         etab.recompenses = etab.recompenses.filter(r=>r.id!==btn.dataset.delRecompense);
         saveState(); renderAll();
       });
@@ -3741,6 +3766,7 @@
     tbody.querySelectorAll("[data-del-demande-recompense]").forEach(btn=>{
       btn.addEventListener("click", ()=>{
         const etab = getEtab(btn.dataset.etabDemandeRecompense);
+        markEtabRowDeleted(btn.dataset.delDemandeRecompense);
         etab.recompensesDemandes = etab.recompensesDemandes.filter(r=>r.id!==btn.dataset.delDemandeRecompense);
         saveState(); renderAll();
       });
