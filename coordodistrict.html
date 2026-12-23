@@ -5219,7 +5219,7 @@ ${innerHtml}
       <div class="panel-header" style="margin-top:14px;">
         <h2 style="font-size:1.05rem;">Établissements intéressés</h2>
       </div>
-      <div class="checkbox-grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr));">${checklistHtml}</div>
+      <div class="checkbox-grid" style="grid-template-columns:1fr;">${checklistHtml}</div>
       <p class="hint" style="margin-top:10px;"><strong>${interessesEtabs.length}</strong> établissement(s) intéressé(s)${interessesEtabs.length ? " : " + escapeHtml(interessesEtabs.map(e=>etabShort(e)).join(", ")) : ""}.</p>
     `;
 
