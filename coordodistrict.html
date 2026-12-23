@@ -429,8 +429,9 @@
   .form-row{ margin-bottom:8px; display:flex; flex-direction:column; gap:3px; }
   .form-row label{ font-size:.76rem; font-weight:700; color:var(--muted); }
   .form-row input[type=text], .form-row input[type=email], .form-row input[type=tel],
-  .form-row input[type=number], .form-row input[type=date], .form-row input[type=url], .form-row select{
-    padding:6px 8px; border:1px solid var(--border); border-radius:7px; font-size:.85rem;
+  .form-row input[type=number], .form-row input[type=date], .form-row input[type=url], .form-row select,
+  .form-row textarea{
+    padding:6px 8px; border:1px solid var(--border); border-radius:7px; font-size:.85rem; font-family:inherit;
   }
   .form-row-3col{ display:grid; grid-template-columns:1fr 1fr 1.3fr; gap:10px; }
   .checkbox-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:3px 8px; }
@@ -475,6 +476,7 @@
     <button class="tab-btn" data-tab="plan">Carte</button>
     <button class="tab-btn" data-tab="export">Export</button>
     <button class="tab-btn" data-tab="ag">AG</button>
+    <button class="tab-btn" data-tab="divers">Divers / Infos</button>
   </nav>
 </header>
 
@@ -848,6 +850,20 @@
     <div id="ag-container"></div>
   </section>
 
+  <!-- ONGLET DIVERS / INFOS -->
+  <section id="tab-divers" class="tab-panel">
+    <div class="panel-header">
+      <h2>Divers / Infos</h2>
+      <div class="actions">
+        <button id="btn-divers-add" class="secondary">+ Nouvelle question / note</button>
+        <button id="btn-divers-delete" class="secondary">🗑️ Supprimer définitivement</button>
+        <p class="hint" style="width:100%; margin:0;">Cliquez sur un onglet pour afficher ou masquer son contenu. Pour chaque question, cochez les établissements intéressés : ils seront listés automatiquement.</p>
+      </div>
+    </div>
+    <div class="ag-tabs" id="divers-tabs"></div>
+    <div id="divers-container"></div>
+  </section>
+
   <!-- ONGLET CALENDRIER DISTRICT -->
   <section id="tab-calendrier" class="tab-panel">
     <div class="panel-header">
@@ -1004,6 +1020,21 @@
       <div class="form-row"><label>Date de la réunion</label><input type="date" id="ag-date" required></div>
       <div class="modal-footer">
         <button type="button" class="secondary" data-close="modal-overlay-ag">Annuler</button>
+        <button type="submit">Ajouter</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL DIVERS / INFOS -->
+<div class="modal-overlay hidden" id="modal-overlay-divers">
+  <div class="modal">
+    <h3>Nouvelle question / note</h3>
+    <form id="form-divers">
+      <div class="form-row"><label>Titre</label><input type="text" id="divers-titre" required placeholder="Ex : Intéressés par une sortie raquettes ?"></div>
+      <div class="form-row"><label>Date de l'événement (facultatif)</label><input type="date" id="divers-date"></div>
+      <div class="modal-footer">
+        <button type="button" class="secondary" data-close="modal-overlay-divers">Annuler</button>
         <button type="submit">Ajouter</button>
       </div>
     </form>
@@ -1362,6 +1393,8 @@
     if(!parsed.stockRecompenses) parsed.stockRecompenses = defaultStockRecompenses();
     if(!parsed.remboursements) parsed.remboursements = [];
     if(!parsed.ags) parsed.ags = [];
+    if(!parsed.diversQuestions) parsed.diversQuestions = [];
+    if(!parsed.deletedDiversIds) parsed.deletedDiversIds = [];
     // Ancien format : présence = booléen (true/false). Nouveau format :
     // chaîne "present"/"excuse", absence = pas de clé. Convertit les
     // anciennes réunions pour ne pas perdre les présences déjà cochées.
@@ -1722,6 +1755,30 @@
         if(ra.presences){
           if(!la.presences) la.presences = {};
           Object.keys(ra.presences).forEach(profId=>{ if(!(profId in la.presences)) la.presences[profId] = ra.presences[profId]; });
+        }
+      });
+    }
+    // Divers / Infos (questions et notes, onglet "Divers / Infos") : même
+    // principe de fusion additive par id que pour les AG ci-dessus, avec un
+    // tombstone (deletedDiversIds) pour qu'une question supprimée sur un
+    // appareil ne revienne pas d'un autre appareil qui ne connaît pas encore
+    // la suppression.
+    if(!state.deletedDiversIds) state.deletedDiversIds = [];
+    if(remote.deletedDiversIds){
+      const knownDivers = new Set(state.deletedDiversIds);
+      remote.deletedDiversIds.forEach(id=>{ if(!knownDivers.has(id)){ knownDivers.add(id); state.deletedDiversIds.push(id); } });
+    }
+    const deletedDiversIds = new Set(state.deletedDiversIds);
+    if(Array.isArray(remote.diversQuestions)){
+      if(!Array.isArray(state.diversQuestions)) state.diversQuestions = [];
+      const localDiversById = new Map(state.diversQuestions.map(q=>[q.id, q]));
+      remote.diversQuestions.forEach(rq=>{
+        if(deletedDiversIds.has(rq.id)) return;
+        const lq = localDiversById.get(rq.id);
+        if(!lq){ state.diversQuestions.push(rq); return; }
+        if(rq.interesses){
+          if(!lq.interesses) lq.interesses = {};
+          Object.keys(rq.interesses).forEach(etabId=>{ if(!(etabId in lq.interesses)) lq.interesses[etabId] = rq.interesses[etabId]; });
         }
       });
     }
@@ -5106,6 +5163,123 @@ ${innerHtml}
     exportAgExcel();
   });
 
+  // ---------- RENDER : DIVERS / INFOS (questions et notes) ----------
+  // currentDiversId : simple état d'affichage local (pas sauvegardé), même
+  // principe que currentAgId ci-dessus.
+  let currentDiversId = null;
+  function sortedDiversQuestions(){
+    // La date d'événement est facultative et ne sert qu'à afficher un
+    // agenda ; on trie les onglets par ordre d'ajout, le plus récent en
+    // premier, plutôt que par cette date.
+    return state.diversQuestions.slice().reverse();
+  }
+  function renderDivers(){
+    const list = sortedDiversQuestions();
+    const tabsEl = document.getElementById("divers-tabs");
+    tabsEl.innerHTML = list.length
+      ? list.map(q=>{
+          const dateBadge = q.date ? " (" + escapeHtml(formatDateFR(q.date)) + ")" : "";
+          return `<button type="button" class="ag-tab-btn${q.id===currentDiversId ? " active" : ""}" data-divers-tab="${escapeAttr(q.id)}">${escapeHtml(q.titre)}${dateBadge}</button>`;
+        }).join("")
+      : `<span class="hint">Aucune question ou note pour le moment.</span>`;
+    tabsEl.querySelectorAll("[data-divers-tab]").forEach(btn=>{
+      btn.addEventListener("click", ()=>{
+        currentDiversId = (btn.dataset.diversTab === currentDiversId) ? null : btn.dataset.diversTab;
+        renderDivers();
+      });
+    });
+
+    const current = state.diversQuestions.find(q=>q.id===currentDiversId);
+    const container = document.getElementById("divers-container");
+    const btnDelete = document.getElementById("btn-divers-delete");
+    if(!current){
+      container.innerHTML = "";
+      btnDelete.disabled = true;
+      return;
+    }
+    btnDelete.disabled = false;
+
+    const interessesEtabs = sortedEtabs().filter(e => current.interesses && current.interesses[e.id]);
+    const checklistHtml = sortedEtabs().map(etab=>{
+      const checked = !!(current.interesses && current.interesses[etab.id]);
+      return '<label style="display:flex; align-items:center; gap:6px;">'
+        + '<input type="checkbox" data-divers-etab="'+escapeAttr(etab.id)+'" '+(checked?"checked":"")+'>'
+        + '<span>'+escapeHtml(etabShort(etab))+'</span></label>';
+    }).join("");
+
+    container.innerHTML = `
+      <div class="panel-header" style="margin-top:0;">
+        <h2 style="font-size:1.05rem;">${escapeHtml(current.titre)}</h2>
+        <div class="actions">
+          <button type="button" id="btn-divers-renommer" class="secondary">✏️ Renommer</button>
+        </div>
+      </div>
+      <div class="form-row"><label>Date de l'événement (facultatif)</label><input type="date" id="divers-edit-date" value="${escapeAttr(current.date||"")}"></div>
+      <div class="form-row"><label>Notes</label><textarea id="divers-edit-notes" rows="4" style="width:100%;">${escapeHtml(current.notes||"")}</textarea></div>
+      <div class="panel-header" style="margin-top:14px;">
+        <h2 style="font-size:1.05rem;">Établissements intéressés</h2>
+      </div>
+      <div class="checkbox-grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr));">${checklistHtml}</div>
+      <p class="hint" style="margin-top:10px;"><strong>${interessesEtabs.length}</strong> établissement(s) intéressé(s)${interessesEtabs.length ? " : " + escapeHtml(interessesEtabs.map(e=>etabShort(e)).join(", ")) : ""}.</p>
+    `;
+
+    document.getElementById("btn-divers-renommer").addEventListener("click", ()=>{
+      const nouveauTitre = prompt("Titre de la question / note :", current.titre);
+      if(nouveauTitre === null) return;
+      const trimmed = nouveauTitre.trim();
+      if(!trimmed) return;
+      current.titre = trimmed;
+      saveState();
+      renderDivers();
+    });
+    document.getElementById("divers-edit-date").addEventListener("change", e=>{
+      current.date = e.target.value;
+      saveState();
+      renderDivers();
+    });
+    document.getElementById("divers-edit-notes").addEventListener("change", e=>{
+      current.notes = e.target.value;
+      saveState();
+    });
+    container.querySelectorAll("[data-divers-etab]").forEach(cb=>{
+      cb.addEventListener("change", ()=>{
+        if(!current.interesses) current.interesses = {};
+        if(cb.checked) current.interesses[cb.dataset.diversEtab] = true;
+        else delete current.interesses[cb.dataset.diversEtab];
+        saveState();
+        renderDivers();
+      });
+    });
+  }
+  document.getElementById("btn-divers-add").addEventListener("click", ()=>{
+    document.getElementById("divers-titre").value = "";
+    document.getElementById("divers-date").value = "";
+    openModal("modal-overlay-divers");
+  });
+  document.getElementById("form-divers").addEventListener("submit", e=>{
+    e.preventDefault();
+    const titre = document.getElementById("divers-titre").value.trim();
+    if(!titre) return;
+    const newQ = { id: uid(), titre, date: document.getElementById("divers-date").value, notes: "", interesses: {} };
+    state.diversQuestions.push(newQ);
+    saveState();
+    e.target.reset();
+    closeModal("modal-overlay-divers");
+    currentDiversId = newQ.id;
+    renderDivers();
+  });
+  document.getElementById("btn-divers-delete").addEventListener("click", ()=>{
+    const current = state.diversQuestions.find(q=>q.id===currentDiversId);
+    if(!current) return;
+    if(!confirm("Supprimer définitivement « " + current.titre + " » ? Cette action est irréversible.")) return;
+    if(!state.deletedDiversIds) state.deletedDiversIds = [];
+    state.deletedDiversIds.push(current.id);
+    state.diversQuestions = state.diversQuestions.filter(q=>q.id!==current.id);
+    currentDiversId = null;
+    saveState();
+    renderDivers();
+  });
+
   // ---------- INIT ----------
   // Cellules sans case à cocher : championnats départementaux/académiques
   // (Ch DPT, Ch ACAD, Ch Inter-Acad, CD, Acad, Dpt, Championnat départemental,
@@ -6312,6 +6486,7 @@ ${innerHtml}
     renderFinances();
     renderCross();
     renderAg();
+    renderDivers();
     renderCalendrier();
   }
   renderAll();
