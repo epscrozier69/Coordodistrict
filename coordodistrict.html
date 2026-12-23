@@ -436,6 +436,9 @@
   .form-row-3col{ display:grid; grid-template-columns:1fr 1fr 1.3fr; gap:10px; }
   .checkbox-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:3px 8px; }
   .checkbox-grid label{ font-weight:500; font-size:.76rem; display:flex; gap:4px; align-items:center; color:var(--text); }
+  .divers-reponse-btn{ padding:6px 14px; border-radius:20px; border:1px solid var(--border); background:#fff; font-size:.8rem; cursor:pointer; color:var(--muted); }
+  .divers-reponse-btn.is-oui{ background:#eaf6ee; border-color:#3f9a5c; color:#3f9a5c; font-weight:700; }
+  .divers-reponse-btn.is-non{ background:#fbe1e1; border-color:#c0392b; color:#c0392b; font-weight:700; }
   .modal-footer{ display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
   .photo-row{ display:flex; align-items:center; gap:12px; }
   .photo-preview{
@@ -1403,6 +1406,16 @@
     if(!parsed.remboursements) parsed.remboursements = [];
     if(!parsed.ags) parsed.ags = [];
     if(!parsed.diversQuestions) parsed.diversQuestions = [];
+    // Ancien format : intérêt = case à cocher (booléen). Nouveau format :
+    // réponse à 3 états ("oui"/"non", absence de clé = pas encore répondu),
+    // pour distinguer un refus explicite d'une absence de réponse.
+    parsed.diversQuestions.forEach(q=>{
+      if(!q.reponses){
+        q.reponses = {};
+        if(q.interesses) Object.keys(q.interesses).forEach(id=>{ if(q.interesses[id]) q.reponses[id] = "oui"; });
+      }
+      delete q.interesses;
+    });
     if(!parsed.deletedDiversIds) parsed.deletedDiversIds = [];
     // Ancien format : présence = booléen (true/false). Nouveau format :
     // chaîne "present"/"excuse", absence = pas de clé. Convertit les
@@ -1784,11 +1797,23 @@
       const localDiversById = new Map(state.diversQuestions.map(q=>[q.id, q]));
       remote.diversQuestions.forEach(rq=>{
         if(deletedDiversIds.has(rq.id)) return;
+        // rq peut encore venir d'un appareil pas à jour (ancien format
+        // "interesses" booléen) : on le convertit à la volée vers "reponses"
+        // (réponse à 3 états), sans jamais perdre un "oui" déjà coché ailleurs.
+        const rqReponses = rq.reponses || (rq.interesses
+          ? Object.keys(rq.interesses).reduce((acc,id)=>{ if(rq.interesses[id]) acc[id] = "oui"; return acc; }, {})
+          : null);
         const lq = localDiversById.get(rq.id);
-        if(!lq){ state.diversQuestions.push(rq); return; }
-        if(rq.interesses){
-          if(!lq.interesses) lq.interesses = {};
-          Object.keys(rq.interesses).forEach(etabId=>{ if(!(etabId in lq.interesses)) lq.interesses[etabId] = rq.interesses[etabId]; });
+        if(!lq){
+          const toPush = Object.assign({}, rq);
+          delete toPush.interesses;
+          toPush.reponses = rqReponses || {};
+          state.diversQuestions.push(toPush);
+          return;
+        }
+        if(rqReponses){
+          if(!lq.reponses) lq.reponses = {};
+          Object.keys(rqReponses).forEach(etabId=>{ if(!(etabId in lq.reponses)) lq.reponses[etabId] = rqReponses[etabId]; });
         }
       });
     }
@@ -5210,12 +5235,16 @@ ${innerHtml}
     }
     btnDelete.disabled = false;
 
-    const interessesEtabs = sortedEtabs().filter(e => current.interesses && current.interesses[e.id]);
-    const checklistHtml = sortedEtabs().map(etab=>{
-      const checked = !!(current.interesses && current.interesses[etab.id]);
-      return '<label style="display:flex; align-items:center; gap:6px;">'
-        + '<input type="checkbox" data-divers-etab="'+escapeAttr(etab.id)+'" '+(checked?"checked":"")+'>'
-        + '<span>'+escapeHtml(etabShort(etab))+'</span></label>';
+    const DIVERS_REPONSE_LABELS = { "": "— Pas de réponse —", oui: "✅ Oui", non: "❌ Non" };
+    const DIVERS_REPONSE_NEXT = { "": "oui", oui: "non", non: "" };
+    const interessesEtabs = sortedEtabs().filter(e => current.reponses && current.reponses[e.id] === "oui");
+    const nonIntEtabs = sortedEtabs().filter(e => current.reponses && current.reponses[e.id] === "non");
+    const rowsHtml = sortedEtabs().map(etab=>{
+      const r = (current.reponses && current.reponses[etab.id]) || "";
+      return `<tr>
+        <td><span class="etab-dot" style="background:${etabColorVar(etab)}"></span><strong>${escapeHtml(etabShort(etab))}</strong></td>
+        <td><button type="button" class="divers-reponse-btn${r ? " is-"+r : ""}" data-divers-etab="${escapeAttr(etab.id)}">${DIVERS_REPONSE_LABELS[r]}</button></td>
+      </tr>`;
     }).join("");
 
     container.innerHTML = `
@@ -5228,10 +5257,17 @@ ${innerHtml}
       <div class="form-row"><label>Date de l'événement (facultatif)</label><input type="date" id="divers-edit-date" value="${escapeAttr(current.date||"")}"></div>
       <div class="form-row"><label>Notes</label><textarea id="divers-edit-notes" rows="4" style="width:100%;">${escapeHtml(current.notes||"")}</textarea></div>
       <div class="panel-header" style="margin-top:14px;">
-        <h2 style="font-size:1.05rem;">Établissements intéressés</h2>
+        <h2 style="font-size:1.05rem;">Établissements</h2>
+        <p class="hint" style="width:100%; margin:0;">Cliquer sur la réponse fait défiler : Pas de réponse → Oui → Non → Pas de réponse.</p>
       </div>
-      <div class="checkbox-grid" style="grid-template-columns:1fr;">${checklistHtml}</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="background:var(--c1);">Établissement</th><th style="background:var(--c6);">Réponse</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
       <p class="hint" style="margin-top:10px;"><strong>${interessesEtabs.length}</strong> établissement(s) intéressé(s)${interessesEtabs.length ? " : " + escapeHtml(interessesEtabs.map(e=>etabShort(e)).join(", ")) : ""}.</p>
+      ${nonIntEtabs.length ? `<p class="hint"><strong>${nonIntEtabs.length}</strong> établissement(s) ayant répondu non : ${escapeHtml(nonIntEtabs.map(e=>etabShort(e)).join(", "))}.</p>` : ""}
     `;
 
     document.getElementById("btn-divers-renommer").addEventListener("click", ()=>{
@@ -5252,11 +5288,13 @@ ${innerHtml}
       current.notes = e.target.value;
       saveState();
     });
-    container.querySelectorAll("[data-divers-etab]").forEach(cb=>{
-      cb.addEventListener("change", ()=>{
-        if(!current.interesses) current.interesses = {};
-        if(cb.checked) current.interesses[cb.dataset.diversEtab] = true;
-        else delete current.interesses[cb.dataset.diversEtab];
+    container.querySelectorAll("[data-divers-etab]").forEach(btn=>{
+      btn.addEventListener("click", ()=>{
+        if(!current.reponses) current.reponses = {};
+        const cur = current.reponses[btn.dataset.diversEtab] || "";
+        const next = DIVERS_REPONSE_NEXT[cur];
+        if(next) current.reponses[btn.dataset.diversEtab] = next;
+        else delete current.reponses[btn.dataset.diversEtab];
         saveState();
         renderDivers();
       });
@@ -5271,7 +5309,7 @@ ${innerHtml}
     e.preventDefault();
     const titre = document.getElementById("divers-titre").value.trim();
     if(!titre) return;
-    const newQ = { id: uid(), titre, date: document.getElementById("divers-date").value, notes: "", interesses: {} };
+    const newQ = { id: uid(), titre, date: document.getElementById("divers-date").value, notes: "", reponses: {} };
     state.diversQuestions.push(newQ);
     saveState();
     e.target.reset();
