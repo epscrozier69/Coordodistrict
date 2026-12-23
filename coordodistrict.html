@@ -6193,7 +6193,7 @@ ${innerHtml}
       return;
     }
     const totals = computeBilanEquipesTotals(activitesConcernees);
-    const colgroupHtml = `<colgroup><col style="width:130px;">${EFFECTIF_CATEGORIES.map(()=>'<col style="width:52px;">').join("")}<col style="width:52px;"></colgroup>`;
+    const colgroupHtml = `<colgroup><col style="width:130px;">${EFFECTIF_CATEGORIES.map(()=>'<col style="width:70px;">').join("")}<col style="width:60px;"></colgroup>`;
     container.innerHTML = `<div style="display:flex; gap:24px; flex-wrap:wrap; align-items:flex-start;">` + BILAN_EQUIPES_TYPES.map(type=>{
       const rowsHtml = activitesConcernees.map(act=>{
         const entry = ensureBilanEquipesEntry(act);
