@@ -6100,6 +6100,10 @@ ${innerHtml}
   // Saisie globale par activité (nombre d'équipes engagées), distincte des
   // effectifs par établissement saisis dans "Effectifs prévisionnels".
   const BILAN_EQUIPES_CAT_COLORS = { BF:"c6", BG:"c10", MF:"c3", MG:"c2" };
+  const BILAN_EQUIPES_TYPES = [
+    { field:"etablissement", label:"Établissement" },
+    { field:"section", label:"Section sportive" }
+  ];
   function bilanEquipesActivitesConcernees(){
     const allActKeys = [...ACTIVITES.filter(act => act !== "Autres"), ...autresTextsFor("competition")];
     return allActKeys.filter(act => competitionEtabsAny(act).length > 0);
@@ -6136,37 +6140,32 @@ ${innerHtml}
       return;
     }
     const totals = computeBilanEquipesTotals(activitesConcernees);
-    const rowsHtml = activitesConcernees.map(act=>{
-      const entry = ensureBilanEquipesEntry(act);
-      let rowTotal = 0;
-      const cells = EFFECTIF_CATEGORIES.map(cat=>{
-        const c = entry[cat];
-        rowTotal += (Number(c.etablissement) || 0) + (Number(c.section) || 0);
-        return `
-          <td><input type="number" min="0" value="${c.etablissement || ""}" data-bilan-eq data-act="${escapeAttr(act)}" data-cat="${cat}" data-field="etablissement"></td>
-          <td><input type="number" min="0" value="${c.section || ""}" data-bilan-eq data-act="${escapeAttr(act)}" data-cat="${cat}" data-field="section"></td>
-        `;
+    container.innerHTML = BILAN_EQUIPES_TYPES.map((type,i)=>{
+      const rowsHtml = activitesConcernees.map(act=>{
+        const entry = ensureBilanEquipesEntry(act);
+        let rowTotal = 0;
+        const cells = EFFECTIF_CATEGORIES.map(cat=>{
+          const v = entry[cat][type.field];
+          rowTotal += Number(v) || 0;
+          return `<td><input type="number" min="0" value="${v || ""}" data-bilan-eq data-act="${escapeAttr(act)}" data-cat="${cat}" data-field="${type.field}"></td>`;
+        }).join("");
+        return `<tr><td><strong>${escapeHtml(act)}</strong></td>${cells}<td class="bilan-eq-total">${rowTotal || ""}</td></tr>`;
       }).join("");
-      return `<tr><td><strong>${escapeHtml(act)}</strong></td>${cells}<td class="bilan-eq-total">${rowTotal || ""}</td></tr>`;
+      const grandTotal = EFFECTIF_CATEGORIES.reduce((s,cat)=> s + (totals[cat][type.field] || 0), 0);
+      const catHeaders = EFFECTIF_CATEGORIES.map(cat=>`<th style="background:var(--${BILAN_EQUIPES_CAT_COLORS[cat]});">${cat}${totals[cat][type.field] ? ` (${totals[cat][type.field]})` : ""}</th>`).join("");
+      const footerCells = EFFECTIF_CATEGORIES.map(cat=>`<td>${totals[cat][type.field] || ""}</td>`).join("");
+      return `
+        <div class="panel-header" style="margin-top:${i===0?0:18}px;">
+          <h2 style="font-size:1.05rem;">${type.label}</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th style="background:var(--c1);">Activité</th>${catHeaders}<th style="background:var(--c4);">Total</th></tr></thead>
+            <tbody>${rowsHtml}<tr><td><strong>Total général</strong></td>${footerCells}<td><strong>${grandTotal || ""}</strong></td></tr></tbody>
+          </table>
+        </div>
+      `;
     }).join("");
-    const grandTotal = EFFECTIF_CATEGORIES.reduce((s,cat)=> s + totals[cat].etablissement + totals[cat].section, 0);
-    const catHeaders = EFFECTIF_CATEGORIES.map(cat=>`<th colspan="2" style="background:var(--${BILAN_EQUIPES_CAT_COLORS[cat]});">${cat}</th>`).join("");
-    const catSubHeaders = EFFECTIF_CATEGORIES.map(cat=>
-      `<th style="background:var(--${BILAN_EQUIPES_CAT_COLORS[cat]});">Établissement${totals[cat].etablissement ? ` (${totals[cat].etablissement})` : ""}</th>`
-      + `<th style="background:var(--${BILAN_EQUIPES_CAT_COLORS[cat]});">Section sportive${totals[cat].section ? ` (${totals[cat].section})` : ""}</th>`
-    ).join("");
-    const footerCells = EFFECTIF_CATEGORIES.map(cat=>`<td>${(totals[cat].etablissement + totals[cat].section) || ""}</td><td></td>`).join("");
-    container.innerHTML = `
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th rowspan="2" style="background:var(--c1);">Activité</th>${catHeaders}<th rowspan="2" style="background:var(--c4);">Total</th></tr>
-            <tr>${catSubHeaders}</tr>
-          </thead>
-          <tbody>${rowsHtml}<tr><td><strong>Total général</strong></td>${footerCells}<td><strong>${grandTotal || ""}</strong></td></tr></tbody>
-        </table>
-      </div>
-    `;
     container.querySelectorAll("[data-bilan-eq]").forEach(input=>{
       input.addEventListener("change", ()=>{
         const entry = ensureBilanEquipesEntry(input.dataset.act);
@@ -6181,37 +6180,32 @@ ${innerHtml}
   function buildBilanEquipesPrintHtml(){
     const activitesConcernees = bilanEquipesActivitesConcernees();
     const totals = computeBilanEquipesTotals(activitesConcernees);
-    const rowsHtml = activitesConcernees.map(act=>{
-      const entry = ensureBilanEquipesEntry(act);
-      let rowTotal = 0;
-      const cells = EFFECTIF_CATEGORIES.map(cat=>{
-        const c = entry[cat];
-        rowTotal += (Number(c.etablissement) || 0) + (Number(c.section) || 0);
-        return `<td class="cat-sep">${c.etablissement || ""}</td><td>${c.section || ""}</td>`;
+    const body = BILAN_EQUIPES_TYPES.map(type=>{
+      const rowsHtml = activitesConcernees.map(act=>{
+        const entry = ensureBilanEquipesEntry(act);
+        let rowTotal = 0;
+        const cells = EFFECTIF_CATEGORIES.map(cat=>{
+          const v = entry[cat][type.field];
+          rowTotal += Number(v) || 0;
+          return `<td>${v || ""}</td>`;
+        }).join("");
+        return `<tr><td>${escapeHtml(act)}</td>${cells}<td>${rowTotal || ""}</td></tr>`;
       }).join("");
-      return `<tr><td>${escapeHtml(act)}</td>${cells}<td>${rowTotal || ""}</td></tr>`;
+      const grandTotal = EFFECTIF_CATEGORIES.reduce((s,cat)=> s + (totals[cat][type.field] || 0), 0);
+      const catHeaders = EFFECTIF_CATEGORIES.map(cat=>`<th>${cat}${totals[cat][type.field] ? ` (${totals[cat][type.field]})` : ""}</th>`).join("");
+      const footerCells = EFFECTIF_CATEGORIES.map(cat=>`<td>${totals[cat][type.field] || ""}</td>`).join("");
+      return `
+        <h3 style="margin:0 0 8px;">${type.label}</h3>
+        <div class="table-wrap" style="margin-bottom:18px;">
+          <table>
+            <thead><tr><th>Activité</th>${catHeaders}<th>Total</th></tr></thead>
+            <tbody>${rowsHtml}<tr><td><strong>Total général</strong></td>${footerCells}<td><strong>${grandTotal || ""}</strong></td></tr></tbody>
+          </table>
+        </div>
+      `;
     }).join("");
-    const grandTotal = EFFECTIF_CATEGORIES.reduce((s,cat)=> s + totals[cat].etablissement + totals[cat].section, 0);
-    const catHeaders = EFFECTIF_CATEGORIES.map(cat=>`<th colspan="2" class="cat-sep">${cat}</th>`).join("");
-    const catSubHeaders = EFFECTIF_CATEGORIES.map(cat=>
-      `<th class="cat-sep">Étab.${totals[cat].etablissement ? ` (${totals[cat].etablissement})` : ""}</th>`
-      + `<th>Sect.${totals[cat].section ? ` (${totals[cat].section})` : ""}</th>`
-    ).join("");
-    const footerCells = EFFECTIF_CATEGORIES.map(cat=>`<td class="cat-sep">${(totals[cat].etablissement + totals[cat].section) || ""}</td><td></td>`).join("");
-    const body = `
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th rowspan="2">Activité</th>${catHeaders}<th rowspan="2">Total</th></tr>
-            <tr>${catSubHeaders}</tr>
-          </thead>
-          <tbody>${rowsHtml}<tr><td><strong>Total général</strong></td>${footerCells}<td><strong>${grandTotal || ""}</strong></td></tr></tbody>
-        </table>
-      </div>
-    `;
     return buildPrintDocument("District de Villeurbanne — Bilan équipes par activités", body, `
       @page{ size: A4 landscape; margin:10mm; }
-      table .cat-sep{ border-left:1.5px solid #8a93a8; }
     `);
   }
   document.getElementById("btn-export-bilan-equipes-pdf").addEventListener("click", ()=>{
@@ -6219,29 +6213,24 @@ ${innerHtml}
   });
   function exportBilanEquipesExcel(){
     const activitesConcernees = bilanEquipesActivitesConcernees();
-    const header = ["Activité"];
-    const headerColors = [PALETTE_HEX.c1];
-    EFFECTIF_CATEGORIES.forEach(cat=>{
-      header.push(cat + " — Établissement", cat + " — Section sportive");
-      headerColors.push(PALETTE_HEX[BILAN_EQUIPES_CAT_COLORS[cat]], PALETTE_HEX[BILAN_EQUIPES_CAT_COLORS[cat]]);
-    });
-    header.push("Total");
-    headerColors.push(PALETTE_HEX.c4);
-    const rows = activitesConcernees.map(act=>{
-      const entry = ensureBilanEquipesEntry(act);
-      const row = [act];
-      let rowTotal = 0;
-      EFFECTIF_CATEGORIES.forEach(cat=>{
-        const c = entry[cat];
-        row.push(Number(c.etablissement) || 0, Number(c.section) || 0);
-        rowTotal += (Number(c.etablissement) || 0) + (Number(c.section) || 0);
+    const sheets = BILAN_EQUIPES_TYPES.map(type=>{
+      const header = ["Activité", ...EFFECTIF_CATEGORIES, "Total"];
+      const headerColors = [PALETTE_HEX.c1, ...EFFECTIF_CATEGORIES.map(cat=>PALETTE_HEX[BILAN_EQUIPES_CAT_COLORS[cat]]), PALETTE_HEX.c4];
+      const rows = activitesConcernees.map(act=>{
+        const entry = ensureBilanEquipesEntry(act);
+        const row = [act];
+        let rowTotal = 0;
+        EFFECTIF_CATEGORIES.forEach(cat=>{
+          const v = Number(entry[cat][type.field]) || 0;
+          row.push(v);
+          rowTotal += v;
+        });
+        row.push(rowTotal);
+        return row;
       });
-      row.push(rowTotal);
-      return row;
+      return { name: type.label, header, rows, headerColors };
     });
-    downloadXlsx("Bilan_equipes_par_activites.xlsx", [
-      { name: "Bilan équipes", header, rows, headerColors }
-    ]);
+    downloadXlsx("Bilan_equipes_par_activites.xlsx", sheets);
   }
   document.getElementById("btn-export-bilan-equipes-excel").addEventListener("click", exportBilanEquipesExcel);
   function renderEffectifsJournee(){
